@@ -13,8 +13,8 @@ class PermissionsScreen extends StatelessWidget {
     await Permission.notification.request();
 
     if (context.mounted) {
-      // Regardless of outcome for now, navigate to main to not block user
-      Navigator.pushReplacementNamed(context, '/main');
+      // Regardless of outcome for now, navigate to top news feed to not block user
+      Navigator.pushReplacementNamed(context, '/top_news');
     }
   }
 
@@ -77,7 +77,7 @@ class PermissionsScreen extends StatelessWidget {
                   const SizedBox(height: 16),
                   TextButton(
                     onPressed: () {
-                      Navigator.pushReplacementNamed(context, '/main');
+                      Navigator.pushReplacementNamed(context, '/top_news');
                     },
                     style: TextButton.styleFrom(
                       foregroundColor: AppColors.textSecondary,

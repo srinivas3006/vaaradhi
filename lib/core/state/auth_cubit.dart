@@ -1,55 +1,105 @@
-import 'dart:convert';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:varadhi/core/models/user_model.dart';
+import 'package:varadhi/core/models/user.dart';
+import 'package:varadhi/core/repositories/auth_repository.dart';
 
 class AuthState {
-  final UserModel? user;
+  final User? user;
+  final bool isLoading;
+  final String? error;
 
-  const AuthState({this.user});
+  const AuthState({this.user, this.isLoading = false, this.error});
 
   bool get isLoggedIn => user != null;
+
+  AuthState copyWith({
+    User? user,
+    bool? isLoading,
+    String? error,
+    bool clearUser = false,
+    bool clearError = false,
+  }) {
+    return AuthState(
+      user: clearUser ? null : (user ?? this.user),
+      isLoading: isLoading ?? this.isLoading,
+      error: clearError ? null : (error ?? this.error),
+    );
+  }
 }
 
 class AuthCubit extends Cubit<AuthState> {
-  static const String _userKey = 'user_data';
+  final AuthRepository authRepository;
 
-  AuthCubit() : super(const AuthState()) {
-    _loadAuthState();
+  AuthCubit({required this.authRepository}) : super(const AuthState()) {
+    checkAuthStatus();
   }
 
-  Future<void> _loadAuthState() async {
-    final prefs = await SharedPreferences.getInstance();
-    final userJsonStr = prefs.getString(_userKey);
-    if (userJsonStr != null) {
-      try {
-        final Map<String, dynamic> userJson = jsonDecode(userJsonStr);
-        final user = UserModel.fromJson(userJson);
-        emit(AuthState(user: user));
-      } catch (e) {
-        // If decoding fails, emit default unauthenticated state
-        emit(const AuthState());
+  Future<void> checkAuthStatus() async {
+    emit(state.copyWith(isLoading: true, clearError: true));
+    try {
+      final response = await authRepository.getMe();
+      if (response.data != null) {
+        emit(state.copyWith(user: response.data, isLoading: false));
+      } else {
+        emit(state.copyWith(isLoading: false, clearUser: true));
       }
-    } else {
-      emit(const AuthState());
+    } catch (e) {
+      // Assuming 401 or network error means not logged in
+      emit(state.copyWith(isLoading: false, clearUser: true));
     }
   }
 
-  Future<void> markUserAsRegistered({required String name, required String phone}) async {
-    final user = UserModel(
-      name: name,
-      phone: phone,
-      isReporter: true,
-      rewardPoints: 0,
-    );
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_userKey, jsonEncode(user.toJson()));
-    emit(AuthState(user: user));
+  Future<void> login(String email, String password) async {
+    emit(state.copyWith(isLoading: true, clearError: true));
+    try {
+      // Mocking login for testing
+      await Future.delayed(const Duration(milliseconds: 500));
+      final mockUser = User(
+        id: 'mock_123',
+        fullName: 'Test User',
+        email: email,
+        mobile: '1234567890',
+        preferredLanguage: 'te',
+        theme: 'system',
+        fontSize: 16,
+        isContributor: false,
+        isAdmin: false,
+      );
+      emit(state.copyWith(user: mockUser, isLoading: false));
+    } catch (e) {
+      emit(state.copyWith(error: e.toString(), isLoading: false));
+    }
+  }
+
+  Future<void> register(String email, String password, String fullName, String phone) async {
+    emit(state.copyWith(isLoading: true, clearError: true));
+    try {
+      // Mocking registration for testing
+      await Future.delayed(const Duration(milliseconds: 500));
+      final mockUser = User(
+        id: 'mock_123',
+        fullName: fullName,
+        email: email,
+        mobile: phone,
+        preferredLanguage: 'te',
+        theme: 'system',
+        fontSize: 16,
+        isContributor: false,
+        isAdmin: false,
+      );
+      emit(state.copyWith(user: mockUser, isLoading: false));
+    } catch (e) {
+      emit(state.copyWith(error: e.toString(), isLoading: false));
+    }
   }
 
   Future<void> logout() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_userKey);
-    emit(const AuthState());
+    emit(state.copyWith(isLoading: true));
+    try {
+      await authRepository.logout();
+      emit(state.copyWith(clearUser: true, isLoading: false));
+    } catch (e) {
+      // Even if API call fails, clear local state
+      emit(state.copyWith(clearUser: true, isLoading: false));
+    }
   }
 }

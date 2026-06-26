@@ -12,6 +12,7 @@ import 'package:varadhi/features/profile/presentation/pages/language_selection_s
 import 'package:varadhi/features/profile/presentation/pages/preferences_screen.dart';
 import 'package:varadhi/features/profile/presentation/pages/help_support_screen.dart';
 import 'package:varadhi/features/profile/presentation/pages/about_screen.dart';
+import 'package:varadhi/features/news/presentation/pages/saved_articles_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -44,7 +45,7 @@ class ProfileScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  isLoggedIn ? user!.name : localizations.guestUser,
+                  isLoggedIn ? user!.fullName : localizations.guestUser,
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
                         color: isDark ? AppColors.textDark : AppColors.textPrimary,
@@ -107,69 +108,38 @@ class ProfileScreen extends StatelessWidget {
                   const SizedBox(height: 16),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: isDark ? AppColors.cardDark : Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: Colors.amber, width: 1),
-                              boxShadow: [
-                                BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 4, offset: const Offset(0, 2)),
-                              ],
-                            ),
-                            child: Column(
-                              children: [
-                                const Icon(Icons.emoji_events, color: Colors.amber, size: 32),
-                                const SizedBox(height: 8),
-                                Text(
-                                  "${user!.rewardPoints} Points",
-                                  style: TextStyle(fontWeight: FontWeight.bold, color: isDark ? AppColors.textDark : AppColors.textPrimary, fontSize: 16),
-                                ),
-                                const SizedBox(height: 4),
-                                const Text("Reporter Rewards", style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-                              ],
-                            ),
-                          ),
+                    child: InkWell(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (context) => const NewsUploadScreen()),
+                        );
+                      },
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: isDark ? AppColors.cardDark : Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.primary, width: 1),
+                          boxShadow: [
+                            BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 4, offset: const Offset(0, 2)),
+                          ],
                         ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: InkWell(
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(builder: (context) => const NewsUploadScreen()),
-                              );
-                            },
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: isDark ? AppColors.cardDark : Colors.white,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: AppColors.primary, width: 1),
-                                boxShadow: [
-                                  BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 4, offset: const Offset(0, 2)),
-                                ],
-                              ),
-                              child: Column(
-                                children: [
-                                  const Icon(Icons.upload_file, color: AppColors.primary, size: 32),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    "Upload News",
-                                    style: TextStyle(fontWeight: FontWeight.bold, color: isDark ? AppColors.textDark : AppColors.textPrimary, fontSize: 16),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  const Text("Submit Report", style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-                                ],
-                              ),
+                        child: Column(
+                          children: [
+                            const Icon(Icons.upload_file, color: AppColors.primary, size: 32),
+                            const SizedBox(height: 8),
+                            Text(
+                              "Upload News",
+                              style: TextStyle(fontWeight: FontWeight.bold, color: isDark ? AppColors.textDark : AppColors.textPrimary, fontSize: 16),
                             ),
-                          ),
+                            const SizedBox(height: 4),
+                            const Text("Submit Report", style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ],
@@ -188,6 +158,19 @@ class ProfileScreen extends StatelessWidget {
                     Navigator.push(
                       context,
                       MaterialPageRoute(builder: (context) => const PreferencesScreen()),
+                    );
+                  },
+                ),
+                _buildListTile(
+                  context,
+                  icon: Icons.bookmark,
+                  title: 'Saved News',
+                  subtitle: 'View your bookmarked articles',
+                  isDark: isDark,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => const SavedArticlesScreen()),
                     );
                   },
                 ),

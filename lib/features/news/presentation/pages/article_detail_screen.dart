@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -8,8 +9,14 @@ import 'package:varadhi/core/localization/app_localizations.dart';
 import 'package:varadhi/core/models/article.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:varadhi/core/state/auth_cubit.dart';
+import 'package:varadhi/features/news/presentation/bloc/news_bloc.dart';
+import 'package:varadhi/features/news/presentation/bloc/news_event.dart';
+import 'package:varadhi/features/news/presentation/bloc/news_state.dart';
+import 'package:varadhi/features/news/presentation/bloc/article_detail_cubit.dart';
+import 'package:varadhi/features/news/presentation/bloc/article_detail_state.dart';
 import 'package:varadhi/features/news/presentation/pages/news_upload_screen.dart';
 import 'package:varadhi/features/profile/presentation/pages/profile_screen.dart';
+import 'package:varadhi/features/news/presentation/widgets/comments_bottom_sheet.dart';
 class ArticleDetailScreen extends StatefulWidget {
   final List<Article> articles;
   final int initialIndex;
@@ -28,31 +35,10 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
   late FlutterTts flutterTts;
   late PageController _pageController;
   int _currentIndex = 0;
+  double _currentPageValue = 0.0;
   bool isPlaying = false;
   
-  final Map<String, String> _reactions = {};
-  
   late List<Article> _currentArticles;
-  
-  void _handleLike(String articleId) {
-    setState(() {
-      if (_reactions[articleId] == 'like') {
-        _reactions.remove(articleId);
-      } else {
-        _reactions[articleId] = 'like';
-      }
-    });
-  }
-
-  void _handleDislike(String articleId) {
-    setState(() {
-      if (_reactions[articleId] == 'dislike') {
-        _reactions.remove(articleId);
-      } else {
-        _reactions[articleId] = 'dislike';
-      }
-    });
-  }
 
   @override
   void initState() {
@@ -60,7 +46,20 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
     _currentArticles = List.from(widget.articles);
     _currentIndex = widget.initialIndex;
     _pageController = PageController(initialPage: widget.initialIndex);
+    _currentPageValue = widget.initialIndex.toDouble();
+    _pageController.addListener(() {
+      if (mounted) {
+        setState(() {
+          _currentPageValue = _pageController.page ?? widget.initialIndex.toDouble();
+        });
+      }
+    });
     initTts();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_currentArticles.isNotEmpty) {
+        context.read<ArticleDetailCubit>().fetchArticleDetail(_currentArticles[_currentIndex]);
+      }
+    });
   }
 
   Future<void> initTts() async {
@@ -111,10 +110,19 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
     if (index >= _currentArticles.length - 3) {
       _fetchMoreArticles();
     }
+    
+    // Fetch full article detail if content is empty
+    _fetchFullArticle(index);
   }
 
   void _fetchMoreArticles() {
-    // Placeholder for triggering Cubit/Bloc fetch to load more data
+    context.read<NewsBloc>().add(const LoadMoreNews());
+  }
+
+  Future<void> _fetchFullArticle(int index) async {
+    if (index >= 0 && index < _currentArticles.length) {
+      context.read<ArticleDetailCubit>().fetchArticleDetail(_currentArticles[index]);
+    }
   }
 
   @override
@@ -128,8 +136,33 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     
-    return Scaffold(
-      backgroundColor: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<NewsBloc, NewsState>(
+          listener: (context, state) {
+            if (state is NewsLoaded) {
+              setState(() {
+                _currentArticles = List.from(state.articles);
+              });
+            }
+          },
+        ),
+        BlocListener<ArticleDetailCubit, ArticleDetailState>(
+          listener: (context, state) {
+            if (state is ArticleDetailLoaded) {
+              final updatedArticle = state.article;
+              final index = _currentArticles.indexWhere((a) => a.id == updatedArticle.id);
+              if (index != -1 && updatedArticle.content.isNotEmpty && _currentArticles[index].content.isEmpty) {
+                setState(() {
+                  _currentArticles[index] = updatedArticle;
+                });
+              }
+            }
+          },
+        ),
+      ],
+      child: Scaffold(
+      backgroundColor: Colors.black, // Dark background stops 3D seam flickering
       appBar: AppBar(
         backgroundColor: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
         elevation: 0,
@@ -167,10 +200,23 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
         itemCount: _currentArticles.length,
         itemBuilder: (context, index) {
           final article = _currentArticles[index];
-          return _buildArticlePage(context, article, isDark);
+          double delta = index - _currentPageValue;
+          Matrix4 matrix = Matrix4.identity()..setEntry(3, 2, 0.0015);
+          double rotationAngle = delta * (math.pi / 2);
+          matrix.rotateX(rotationAngle);
+          double translationY = delta * MediaQuery.of(context).size.height;
+          // ignore: deprecated_member_use
+          matrix.translate(0.0, translationY);
+
+          return Transform(
+            transform: matrix,
+            alignment: delta >= 0 ? Alignment.topCenter : Alignment.bottomCenter,
+            child: _buildArticlePage(context, article, isDark),
+          );
         },
       ),
       bottomNavigationBar: _buildBottomNav(isDark),
+      ),
     );
   }
 
@@ -271,7 +317,7 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
                 const SizedBox(height: 16),
                 
                 Text(
-                  article.summary,
+                  article.content.isNotEmpty ? article.content : article.summary,
                   style: TextStyle(
                     fontWeight: FontWeight.w400,
                     fontSize: 18,
@@ -287,132 +333,98 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
     );
   }
 
-  void _showCommentSheet(BuildContext context, bool isDark) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (context) {
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(context).viewInsets.bottom,
-            left: 16,
-            right: 16,
-            top: 24,
+  Widget _buildBottomNav(bool isDark) {
+    final currentArticle = _currentArticles[_currentIndex];
+    final loc = AppLocalizations.of(context);
+    final bottomPadding = MediaQuery.of(context).padding.bottom;
+    
+    return BlocBuilder<ArticleDetailCubit, ArticleDetailState>(
+      builder: (context, state) {
+        Map<String, String> reactions = {};
+        if (state is ArticleDetailLoaded) {
+          reactions = state.reactions;
+        }
+
+        return Container(
+          height: 64 + bottomPadding,
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.backgroundDark : Colors.white,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.05),
+                offset: const Offset(0, -2),
+                blurRadius: 10,
+              ),
+            ],
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+          padding: EdgeInsets.only(left: 16, right: 16, bottom: bottomPadding),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              Text(AppLocalizations.of(context).actionComment, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 16),
-              TextField(
-                autofocus: true,
-                decoration: InputDecoration(
-                  hintText: AppLocalizations.of(context).typeComment,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  suffixIcon: IconButton(
-                    icon: const Icon(Icons.send, color: AppColors.primary),
-                    onPressed: () {
-                      Navigator.pop(context);
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Comment added')));
-                    },
+              _buildActionItem(
+                reactions[currentArticle.id] == 'like' ? Icons.thumb_up : Icons.thumb_up_alt_outlined, 
+                loc.actionLike, 
+                () => context.read<ArticleDetailCubit>().toggleReaction(currentArticle.id, 'like'),
+                color: reactions[currentArticle.id] == 'like' ? AppColors.primary : null,
+              ),
+              _buildActionItem(
+                reactions[currentArticle.id] == 'dislike' ? Icons.thumb_down : Icons.thumb_down_alt_outlined, 
+                loc.actionDislike, 
+                () => context.read<ArticleDetailCubit>().toggleReaction(currentArticle.id, 'dislike'),
+                color: reactions[currentArticle.id] == 'dislike' ? Colors.red : null,
+              ),
+              InkWell(
+                onTap: () {
+                  SharePlus.instance.share(ShareParams(text: '${currentArticle.title}\n\n${currentArticle.summary}\n\nRead more at Varadhi App.'));
+                },
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.1),
+                    border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.share_outlined, color: AppColors.primary, size: 18),
+                      const SizedBox(width: 4),
+                      Text(
+                        loc.actionShare,
+                        style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold, fontSize: 12),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(height: 24),
+              _buildActionItem(Icons.comment_outlined, loc.actionComment, () => CommentsBottomSheet.show(context)),
+              BlocBuilder<SavedArticlesCubit, List<Article>>(
+                builder: (context, savedArticles) {
+                  final isSaved = context.read<SavedArticlesCubit>().isSaved(currentArticle.id);
+                  return _buildActionItem(
+                    isSaved ? Icons.bookmark : Icons.bookmark_border,
+                    loc.actionSave,
+                    () {
+                      context.read<SavedArticlesCubit>().toggleSave(currentArticle);
+                      ScaffoldMessenger.of(context).clearSnackBars();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(isSaved ? loc.removedFromSaved : loc.savedToBookmarks),
+                          backgroundColor: AppColors.primary,
+                          duration: const Duration(seconds: 1),
+                        ),
+                      );
+                    },
+                    color: isSaved ? AppColors.primary : null,
+                  );
+                },
+              ),
             ],
           ),
         );
       },
     );
   }
-
-  Widget _buildBottomNav(bool isDark) {
-    final currentArticle = _currentArticles[_currentIndex];
-    final loc = AppLocalizations.of(context);
-    final bottomPadding = MediaQuery.of(context).padding.bottom;
-    
-    return Container(
-      height: 64 + bottomPadding,
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.backgroundDark : Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            offset: const Offset(0, -2),
-            blurRadius: 10,
-          ),
-        ],
-      ),
-      padding: EdgeInsets.only(left: 16, right: 16, bottom: bottomPadding),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          _buildActionItem(
-            _reactions[currentArticle.id] == 'like' ? Icons.thumb_up : Icons.thumb_up_alt_outlined, 
-            loc.actionLike, 
-            () => _handleLike(currentArticle.id),
-            color: _reactions[currentArticle.id] == 'like' ? AppColors.primary : null,
-          ),
-          _buildActionItem(
-            _reactions[currentArticle.id] == 'dislike' ? Icons.thumb_down : Icons.thumb_down_alt_outlined, 
-            loc.actionDislike, 
-            () => _handleDislike(currentArticle.id),
-            color: _reactions[currentArticle.id] == 'dislike' ? Colors.red : null,
-          ),
-          InkWell(
-            onTap: () {
-              Share.share('${currentArticle.title}\n\n${currentArticle.summary}\n\nRead more at Varadhi App.');
-            },
-            borderRadius: BorderRadius.circular(20),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.1),
-                border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.share_outlined, color: AppColors.primary, size: 18),
-                  const SizedBox(width: 4),
-                  Text(
-                    loc.actionShare,
-                    style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold, fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          _buildActionItem(Icons.comment_outlined, loc.actionComment, () => _showCommentSheet(context, isDark)),
-          BlocBuilder<SavedArticlesCubit, List<Article>>(
-            builder: (context, savedArticles) {
-              final isSaved = context.read<SavedArticlesCubit>().isSaved(currentArticle.id);
-              return _buildActionItem(
-                isSaved ? Icons.bookmark : Icons.bookmark_border,
-                loc.actionSave,
-                () {
-                  context.read<SavedArticlesCubit>().toggleSave(currentArticle);
-                  ScaffoldMessenger.of(context).clearSnackBars();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(isSaved ? loc.removedFromSaved : loc.savedToBookmarks),
-                      backgroundColor: AppColors.primary,
-                      duration: const Duration(seconds: 1),
-                    ),
-                  );
-                },
-                color: isSaved ? AppColors.primary : null,
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildActionItem(IconData icon, String label, VoidCallback onTap, {Color? color}) {
     return InkWell(
       onTap: onTap,

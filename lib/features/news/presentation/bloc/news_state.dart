@@ -1,10 +1,11 @@
 import 'package:equatable/equatable.dart';
+import 'package:varadhi/core/models/article.dart';
 
 abstract class NewsState extends Equatable {
   const NewsState();
   
   @override
-  List<Object> get props => [];
+  List<Object?> get props => [];
 }
 
 class NewsInitial extends NewsState {}
@@ -12,11 +13,31 @@ class NewsInitial extends NewsState {}
 class NewsLoading extends NewsState {}
 
 class NewsLoaded extends NewsState {
-  // In a real app, this would hold Entities
-  // final List<Article> breakingNews;
-  // final List<Article> topNews;
+  final List<Article> articles;
+  final String? nextCursor;
+  final bool isFetchingMore;
 
-  const NewsLoaded();
+  const NewsLoaded({
+    required this.articles,
+    this.nextCursor,
+    this.isFetchingMore = false,
+  });
+
+  @override
+  List<Object?> get props => [articles, nextCursor, isFetchingMore];
+
+  NewsLoaded copyWith({
+    List<Article>? articles,
+    String? nextCursor,
+    bool? isFetchingMore,
+    bool clearCursor = false,
+  }) {
+    return NewsLoaded(
+      articles: articles ?? this.articles,
+      nextCursor: clearCursor ? null : (nextCursor ?? this.nextCursor),
+      isFetchingMore: isFetchingMore ?? this.isFetchingMore,
+    );
+  }
 }
 
 class NewsError extends NewsState {

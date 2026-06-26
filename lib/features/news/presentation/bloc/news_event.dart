@@ -4,9 +4,19 @@ abstract class NewsEvent extends Equatable {
   const NewsEvent();
 
   @override
-  List<Object> get props => [];
+  List<Object?> get props => [];
 }
 
 class FetchHomeNews extends NewsEvent {
-  const FetchHomeNews();
+  final bool isRefresh;
+  final String? category;
+  
+  const FetchHomeNews({this.isRefresh = false, this.category});
+
+  @override
+  List<Object?> get props => [isRefresh, category];
+}
+
+class LoadMoreNews extends NewsEvent {
+  const LoadMoreNews();
 }

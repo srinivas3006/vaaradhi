@@ -4,7 +4,7 @@ import 'package:varadhi/core/state/auth_cubit.dart';
 
 
 class SignUpScreen extends StatefulWidget {
-  const SignUpScreen({Key? key}) : super(key: key);
+  const SignUpScreen({super.key});
 
   @override
   State<SignUpScreen> createState() => _SignUpScreenState();
@@ -28,15 +28,26 @@ class _SignUpScreenState extends State<SignUpScreen> {
     super.dispose();
   }
 
-  void _verifyAndSubmitOtp() {
+  void _verifyAndSubmitOtp() async {
     // Verify input fields are populated
     String otp = _otpControllers.map((c) => c.text).join();
     if (otp.length == 4) {
       // Upstream State Persistence Update
-      context.read<AuthCubit>().markUserAsRegistered(name: _nameController.text, phone: _phoneController.text);
+      await context.read<AuthCubit>().register(
+        '${_phoneController.text}@varadhi.app', 
+        'varadhi123', 
+        _nameController.text, 
+        _phoneController.text,
+      );
       
-      // Pop back to the profile screen upon successful registration
-      Navigator.pop(context);
+      if (mounted) {
+        final authState = context.read<AuthCubit>().state;
+        if (authState.error != null) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(authState.error!)));
+        } else {
+          Navigator.pop(context);
+        }
+      }
     }
   }
 
@@ -99,6 +110,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                           keyboardType: TextInputType.phone,
                           decoration: _inputDecoration(hint: "మీ మొబైల్ నంబర్ ఇక్కడ ఇవ్వండి", icon: Icons.phone_android_outlined),
                         ),
+
                         const SizedBox(height: 32),
                         SizedBox(
                           width: double.infinity,
@@ -111,6 +123,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             onPressed: () {
                               if (_nameController.text.isNotEmpty && _phoneController.text.isNotEmpty) {
                                 setState(() => _showOtpScreen = true);
+                              } else {
+                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please fill all fields')));
                               }
                             },
                             child: const Text("ఓటిపి పంపండి", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),

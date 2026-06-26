@@ -4,6 +4,10 @@ import 'package:video_player/video_player.dart';
 import 'package:varadhi/core/theme/app_theme.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:varadhi/core/localization/app_localizations.dart';
+import 'package:varadhi/core/models/article.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:varadhi/features/reels/presentation/bloc/reels_cubit.dart';
+import 'package:varadhi/features/reels/presentation/bloc/reels_state.dart';
 
 class ReelsScreen extends StatefulWidget {
   const ReelsScreen({super.key});
@@ -16,14 +20,9 @@ class _ReelsScreenState extends State<ReelsScreen> {
   late PageController _pageController;
   int _currentIndex = 0;
 
-  // Using some reliable public MP4s for the Shorts mockup
-  final List<String> _videoUrls = [
-    'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
-    'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4',
-    'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4',
-    'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4',
-    'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4',
-  ];
+  final List<Article> _reels = [];
+  bool _isLoading = true;
+
 
   final List<VideoPlayerController?> _controllers = [];
 
@@ -31,18 +30,15 @@ class _ReelsScreenState extends State<ReelsScreen> {
   void initState() {
     super.initState();
     _pageController = PageController();
-
-    for (var i = 0; i < _videoUrls.length; i++) {
-      _controllers.add(null);
-    }
-    
-    _initializeController(0);
-    _initializeController(1);
+    context.read<ReelsCubit>().fetchReels();
   }
 
   void _initializeController(int index) {
-    if (index >= 0 && index < _videoUrls.length && _controllers[index] == null) {
-      final controller = VideoPlayerController.networkUrl(Uri.parse(_videoUrls[index]));
+    if (index >= 0 && index < _reels.length && _controllers[index] == null) {
+      final videoUrl = _reels[index].youtubeUrl ?? _reels[index].imageUrl; // Fallback or parsed
+      if (videoUrl.isEmpty) return;
+      
+      final controller = VideoPlayerController.networkUrl(Uri.parse(videoUrl));
       _controllers[index] = controller;
       controller.initialize().then((_) {
         controller.setLooping(true);
@@ -57,7 +53,7 @@ class _ReelsScreenState extends State<ReelsScreen> {
   }
 
   void _disposeController(int index) {
-    if (index >= 0 && index < _videoUrls.length && _controllers[index] != null) {
+    if (index >= 0 && index < _reels.length && _controllers[index] != null) {
       _controllers[index]!.dispose();
       _controllers[index] = null;
     }
@@ -81,6 +77,11 @@ class _ReelsScreenState extends State<ReelsScreen> {
       _disposeController(index - 2);
       _disposeController(index + 2);
       _controllers[_currentIndex]?.play();
+      
+      final state = context.read<ReelsCubit>().state;
+      if (state is ReelsLoaded && index >= state.reels.length - 2) {
+        context.read<ReelsCubit>().fetchMoreReels();
+      }
     });
   }
 
@@ -88,13 +89,48 @@ class _ReelsScreenState extends State<ReelsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      body: PageView.builder(
-        controller: _pageController,
-        scrollDirection: Axis.vertical,
-        onPageChanged: _onPageChanged,
-        itemCount: _videoUrls.length,
-        itemBuilder: (context, index) {
-          return _buildReelItem(index);
+      body: BlocConsumer<ReelsCubit, ReelsState>(
+        listener: (context, state) {
+          if (state is ReelsLoaded) {
+            setState(() {
+              _reels.clear();
+              _reels.addAll(state.reels);
+              
+              while (_controllers.length < _reels.length) {
+                _controllers.add(null);
+              }
+              
+              if (_isLoading) {
+                _isLoading = false;
+                _initializeController(0);
+                _initializeController(1);
+              }
+            });
+          }
+        },
+        builder: (context, state) {
+          if (state is ReelsInitial || (state is ReelsLoading && _reels.isEmpty)) {
+            return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+          }
+          
+          if (_reels.isEmpty) {
+            return const Center(
+              child: Text(
+                'No reels available',
+                style: TextStyle(color: Colors.white),
+              ),
+            );
+          }
+
+          return PageView.builder(
+            controller: _pageController,
+            scrollDirection: Axis.vertical,
+            onPageChanged: _onPageChanged,
+            itemCount: _reels.length,
+            itemBuilder: (context, index) {
+              return _buildReelItem(index);
+            },
+          );
         },
       ),
     );
@@ -226,15 +262,15 @@ class _ReelsScreenState extends State<ReelsScreen> {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border: Border.all(color: const Color(0xFFFF5A00), width: 2),
-                      image: const DecorationImage(
-                        image: NetworkImage('https://i.pravatar.cc/100'),
+                      image: DecorationImage(
+                        image: NetworkImage(_reels[index].imageUrl.isNotEmpty ? _reels[index].imageUrl : 'https://i.pravatar.cc/100'),
                         fit: BoxFit.cover,
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    AppLocalizations.of(context).publisherName,
+                    _reels[index].authorName.isNotEmpty ? _reels[index].authorName : AppLocalizations.of(context).publisherName,
                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
                   ),
                 ],
@@ -247,13 +283,13 @@ class _ReelsScreenState extends State<ReelsScreen> {
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(
-                  AppLocalizations.of(context).specialNews,
+                  _reels[index].category.isNotEmpty ? _reels[index].category : AppLocalizations.of(context).specialNews,
                   style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
                 ),
               ),
               const SizedBox(height: 8),
               Text(
-                AppLocalizations.of(context).reelsSubtitle,
+                _reels[index].title,
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 16,
@@ -265,7 +301,7 @@ class _ReelsScreenState extends State<ReelsScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                AppLocalizations.of(context).twoHoursAgo,
+                _reels[index].timeAgo,
                 style: const TextStyle(color: Colors.white70, fontSize: 12),
               ),
             ],
@@ -316,7 +352,7 @@ class _ActionNodesWidgetState extends State<_ActionNodesWidget> {
   }
 
   void _shareReel() {
-    Share.share('వారధి యాప్‌లో తాజా వార్తలు చూడండి!\n\n👉 పూర్తి వార్త: www.varadhi.app/reels/123');
+    SharePlus.instance.share(ShareParams(text: 'వారధి యాప్‌లో తాజా వార్తలు చూడండి!\n\n👉 పూర్తి వార్త: www.varadhi.app/reels/123'));
   }
 
   @override

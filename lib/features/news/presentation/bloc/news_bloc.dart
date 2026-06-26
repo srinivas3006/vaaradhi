@@ -1,20 +1,52 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:varadhi/core/repositories/article_repository.dart';
 import 'news_event.dart';
 import 'news_state.dart';
 
 class NewsBloc extends Bloc<NewsEvent, NewsState> {
-  // In Clean Architecture, we inject UseCases here
-  // final GetHomeNewsUseCase getHomeNews;
+  final ArticleRepository articleRepository;
+  String? currentCategory;
 
-  NewsBloc() : super(NewsInitial()) {
+  NewsBloc({required this.articleRepository}) : super(NewsInitial()) {
     on<FetchHomeNews>((event, emit) async {
+      currentCategory = event.category;
       emit(NewsLoading());
       try {
-        // Simulate network delay
-        await Future.delayed(const Duration(seconds: 1));
-        emit(const NewsLoaded());
+        final response = await articleRepository.getFeed(
+          category: currentCategory,
+          pageSize: 20,
+        );
+        emit(NewsLoaded(
+          articles: response.data ?? [],
+          nextCursor: response.meta?.next,
+        ));
       } catch (e) {
         emit(NewsError(e.toString()));
+      }
+    });
+
+    on<LoadMoreNews>((event, emit) async {
+      final currentState = state;
+      if (currentState is NewsLoaded && !currentState.isFetchingMore && currentState.nextCursor != null) {
+        emit(currentState.copyWith(isFetchingMore: true));
+        try {
+          final response = await articleRepository.getFeed(
+            cursor: currentState.nextCursor,
+            category: currentCategory,
+            pageSize: 20,
+          );
+          
+          final newArticles = List.of(currentState.articles)..addAll(response.data ?? []);
+          emit(NewsLoaded(
+            articles: newArticles,
+            nextCursor: response.meta?.next,
+            isFetchingMore: false,
+          ));
+        } catch (e) {
+          emit(currentState.copyWith(isFetchingMore: false));
+          // Optionally emit an error side-effect if your UI supports it, 
+          // without destroying the existing loaded list
+        }
       }
     });
   }

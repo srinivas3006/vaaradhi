@@ -10,12 +10,21 @@ import 'package:varadhi/core/state/location_cubit.dart';
 import 'features/onboarding/presentation/pages/splash_screen.dart';
 import 'features/onboarding/presentation/pages/permissions_screen.dart';
 import 'core/navigation/main_navigation.dart';
+import 'features/news/presentation/pages/top_news_feed_screen.dart';
 import 'features/news/presentation/bloc/news_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:varadhi/core/state/locale_cubit.dart';
 import 'package:varadhi/core/localization/app_localizations.dart';
+import 'package:varadhi/features/epaper/presentation/bloc/epaper_cubit.dart';
+import 'package:varadhi/features/reels/presentation/bloc/reels_cubit.dart';
+import 'package:varadhi/features/news/presentation/bloc/news_upload_cubit.dart';
+import 'package:varadhi/features/news/presentation/bloc/article_detail_cubit.dart';
+
+import 'core/di/injection.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  setupLocator();
   runApp(const VaradhiApp());
 }
 
@@ -27,7 +36,7 @@ class VaradhiApp extends StatelessWidget {
     return MultiBlocProvider(
       providers: [
         BlocProvider<NewsBloc>(
-          create: (context) => NewsBloc(),
+          create: (context) => NewsBloc(articleRepository: sl()),
         ),
         BlocProvider<ThemeCubit>(
           create: (context) => ThemeCubit(),
@@ -39,7 +48,7 @@ class VaradhiApp extends StatelessWidget {
           create: (context) => SavedArticlesCubit(),
         ),
         BlocProvider<AuthCubit>(
-          create: (context) => AuthCubit(),
+          create: (context) => AuthCubit(authRepository: sl()),
         ),
         BlocProvider<LocaleCubit>(
           create: (context) => LocaleCubit(),
@@ -49,6 +58,18 @@ class VaradhiApp extends StatelessWidget {
         ),
         BlocProvider<LocationCubit>(
           create: (context) => LocationCubit(),
+        ),
+        BlocProvider<EpaperCubit>(
+          create: (context) => EpaperCubit(repository: sl()),
+        ),
+        BlocProvider<ReelsCubit>(
+          create: (context) => ReelsCubit(repository: sl()),
+        ),
+        BlocProvider<NewsUploadCubit>(
+          create: (context) => NewsUploadCubit(repository: sl()),
+        ),
+        BlocProvider<ArticleDetailCubit>(
+          create: (context) => ArticleDetailCubit(repository: sl()),
         ),
       ],
       child: BlocBuilder<LocaleCubit, Locale>(
@@ -77,6 +98,7 @@ class VaradhiApp extends StatelessWidget {
             routes: {
               '/': (context) => const SplashScreen(),
               '/permissions': (context) => const PermissionsScreen(),
+              '/top_news': (context) => const TopNewsFeedScreen(),
               '/main': (context) => const MainNavigation(),
             },
           );

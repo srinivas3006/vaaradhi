@@ -14,7 +14,7 @@ class ShareHelper {
       final boundary = boundaryKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       if (boundary == null) {
         // Fallback to text
-        await Share.share(fallbackText);
+        await SharePlus.instance.share(ShareParams(text: fallbackText));
         return;
       }
 
@@ -23,7 +23,7 @@ class ShareHelper {
       final pngBytes = byteData?.buffer.asUint8List();
 
       if (pngBytes == null) {
-        await Share.share(fallbackText);
+        await SharePlus.instance.share(ShareParams(text: fallbackText));
         return;
       }
 
@@ -31,13 +31,15 @@ class ShareHelper {
       final file = await File('${tempDir.path}/share_news_${DateTime.now().millisecondsSinceEpoch}.png').create();
       await file.writeAsBytes(pngBytes);
 
-      await Share.shareXFiles(
-        [XFile(file.path)],
-        text: fallbackText,
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path)],
+          text: fallbackText,
+        ),
       );
     } catch (e) {
       debugPrint('Share image generation failed: $e');
-      await Share.share(fallbackText);
+      await SharePlus.instance.share(ShareParams(text: fallbackText));
     }
   }
 }
