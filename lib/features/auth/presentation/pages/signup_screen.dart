@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:varadhi/core/state/auth_cubit.dart';
-
+import '../../../../core/state/auth_cubit.dart';
+import '../../../../core/widgets/location_selection_sheet.dart';
+import '../../../../core/utils/device_info_util.dart';
+import '../../data/models/token_request_model.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -12,40 +16,60 @@ class SignUpScreen extends StatefulWidget {
 
 class _SignUpScreenState extends State<SignUpScreen> {
   final _formKey = GlobalKey<FormState>();
-  bool _showOtpScreen = false;
   
   final TextEditingController _nameController = TextEditingController();
-  final TextEditingController _phoneController = TextEditingController();
-  final List<TextEditingController> _otpControllers = List.generate(4, (_) => TextEditingController());
-
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _confirmPasswordController = TextEditingController();
+  
+  String _selectedLanguage = 'te';
+  
   @override
   void dispose() {
     _nameController.dispose();
-    _phoneController.dispose();
-    for (var c in _otpControllers) {
-      c.dispose();
-    }
+    _emailController.dispose();
+    _passwordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
-  void _verifyAndSubmitOtp() async {
-    // Verify input fields are populated
-    String otp = _otpControllers.map((c) => c.text).join();
-    if (otp.length == 4) {
-      // Upstream State Persistence Update
-      await context.read<AuthCubit>().register(
-        '${_phoneController.text}@varadhi.app', 
-        'varadhi123', 
-        _nameController.text, 
-        _phoneController.text,
+  void _submit() async {
+    if (_formKey.currentState!.validate()) {
+      final authCubit = context.read<AuthCubit>();
+      final deviceInfo = await DeviceInfoUtil.getDeviceInfo();
+      
+      String? fcm = 'unknown';
+      try {
+        if (!kIsWeb) {
+          fcm = await FirebaseMessaging.instance.getToken() ?? 'unknown';
+        }
+      } catch (_) {}
+      
+      final payload = RegisterPayload(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+        passwordConfirm: _confirmPasswordController.text,
+        fullName: _nameController.text.trim(),
+        preferredLanguage: _selectedLanguage,
+        deviceId: deviceInfo.deviceId,
+        deviceName: deviceInfo.deviceName,
+        deviceType: deviceInfo.deviceType,
+        fcmToken: fcm,
       );
+
+      await authCubit.register(payload);
       
       if (mounted) {
-        final authState = context.read<AuthCubit>().state;
-        if (authState.error != null) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(authState.error!)));
-        } else {
-          Navigator.pop(context);
+        if (authCubit.state.error != null) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(authCubit.state.error!)));
+        } else if (authCubit.state.isLoggedIn) {
+          LocationSelectionSheet.show(
+            context,
+            isDismissible: false, // Force selection on registration
+            onLocationSelected: () {
+              Navigator.pushNamedAndRemoveUntil(context, '/main', (route) => false);
+            },
+          );
         }
       }
     }
@@ -54,6 +78,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
   @override
   Widget build(BuildContext context) {
     final orangeThemeColor = const Color(0xFFFF5A00);
+    final authState = context.watch<AuthCubit>().state;
 
     return Scaffold(
       appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0),
@@ -64,7 +89,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                // Branded Platform Icon Anchor
                 Container(
                   width: 64,
                   height: 64,
@@ -76,7 +100,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 ),
                 const SizedBox(height: 24),
                 
-                // Prominent Call-to-Action Localization Headers
                 const Text(
                   "కొత్త ఖాతాను సృష్టించండి",
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.black),
@@ -89,101 +112,84 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 ),
                 const SizedBox(height: 32),
 
-                if (!_showOtpScreen) ...[
-                  // REGISTRATION MODE TREE (Form Entry fields)
-                  Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text("పూర్తి పేరు", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                        const SizedBox(height: 6),
-                        TextFormField(
-                          controller: _nameController,
-                          decoration: _inputDecoration(hint: "మీ పేరును నమోదు చేయండి", icon: Icons.person_outline),
-                        ),
-                        const SizedBox(height: 20),
-                        const Text("మొబైల్ సంఖ్య", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                        const SizedBox(height: 6),
-                        TextFormField(
-                          controller: _phoneController,
-                          keyboardType: TextInputType.phone,
-                          decoration: _inputDecoration(hint: "మీ మొబైల్ నంబర్ ఇక్కడ ఇవ్వండి", icon: Icons.phone_android_outlined),
-                        ),
-
-                        const SizedBox(height: 32),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 50,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: orangeThemeColor,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            ),
-                            onPressed: () {
-                              if (_nameController.text.isNotEmpty && _phoneController.text.isNotEmpty) {
-                                setState(() => _showOtpScreen = true);
-                              } else {
-                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please fill all fields')));
-                              }
-                            },
-                            child: const Text("ఓటిపి పంపండి", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                ] else ...[
-                  // VERIFICATION CODE MODE TREE (4-Digit numeric square inputs)
-                  Column(
+                Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text("మేము పంపిన 4-అంకెల OTP కోడ్ను నమోదు చేయండి", style: TextStyle(color: Colors.grey[700], fontSize: 13)),
-                      const SizedBox(height: 24),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: List.generate(4, (index) => SizedBox(
-                          width: 56,
-                          child: TextField(
-                            controller: _otpControllers[index],
-                            keyboardType: TextInputType.number,
-                            textAlign: TextAlign.center,
-                            maxLength: 1,
-                            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-                            decoration: InputDecoration(
-                              counterText: "",
-                              enabledBorder: OutlineInputBorder(borderSide: const BorderSide(color: Colors.grey), borderRadius: BorderRadius.circular(8)),
-                              focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: orangeThemeColor, width: 2), borderRadius: BorderRadius.circular(8)),
-                            ),
-                            onChanged: (value) {
-                              if (value.isNotEmpty && index < 3) {
-                                FocusScope.of(context).nextFocus();
-                              } else if (value.isEmpty && index > 0) {
-                                FocusScope.of(context).previousFocus();
-                              }
-                            },
-                          ),
-                        )),
+                      const Text("పూర్తి పేరు (Full Name)", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: _nameController,
+                        decoration: _inputDecoration(hint: "మీ పేరును నమోదు చేయండి", icon: Icons.person_outline),
+                        validator: (value) => (value == null || value.isEmpty) ? 'Required field' : null,
                       ),
+                      const SizedBox(height: 20),
+                      
+                      const Text("ఇమెయిల్ (Email)", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: _inputDecoration(hint: "మీ ఇమెయిల్ నమోదు చేయండి", icon: Icons.email_outlined),
+                        validator: (value) => (value == null || !value.contains('@')) ? 'Valid Email required' : null,
+                      ),
+                      const SizedBox(height: 20),
+
+                      const Text("భాష (Preferred Language)", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                      const SizedBox(height: 6),
+                      DropdownButtonFormField<String>(
+                        initialValue: _selectedLanguage,
+                        decoration: const InputDecoration(
+                          labelText: 'Preferred Language',
+                          prefixIcon: Icon(Icons.language),
+                          border: OutlineInputBorder(),
+                        ),
+                        items: const [  DropdownMenuItem(value: 'en', child: Text('English')),
+                          DropdownMenuItem(value: 'hi', child: Text('हिंदी (Hindi)')),
+                          DropdownMenuItem(value: 'te', child: Text('తెలుగు (Telugu)')),
+                        ],
+                        onChanged: (val) => setState(() => _selectedLanguage = val ?? 'te'),
+                      ),
+                      const SizedBox(height: 20),
+                      
+                      const Text("పాస్వర్డ్ (Password)", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: _passwordController,
+                        obscureText: true,
+                        decoration: _inputDecoration(hint: "పాస్వర్డ్ నమోదు చేయండి", icon: Icons.lock_outline),
+                        validator: (value) => (value == null || value.length < 6) ? 'Minimum 6 characters' : null,
+                      ),
+                      const SizedBox(height: 20),
+
+                      const Text("పాస్వర్డ్ నిర్ధారించండి (Confirm Password)", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: _confirmPasswordController,
+                        obscureText: true,
+                        decoration: _inputDecoration(hint: "మళ్లీ పాస్వర్డ్ నమోదు చేయండి", icon: Icons.lock_outline),
+                        validator: (value) => (value != _passwordController.text) ? 'Passwords must match' : null,
+                      ),
+
                       const SizedBox(height: 32),
                       SizedBox(
                         width: double.infinity,
                         height: 50,
                         child: ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.green,
+                            backgroundColor: orangeThemeColor,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                           ),
-                          onPressed: _verifyAndSubmitOtp,
-                          child: const Text("ధృవీకరించండి", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                          onPressed: authState.isLoading ? null : _submit,
+                          child: authState.isLoading 
+                              ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                              : const Text("రిజిస్టర్ (Register)", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
                         ),
                       ),
-                      TextButton(
-                        onPressed: () => setState(() => _showOtpScreen = false),
-                        child: Text("వెనక్కి వెళ్ళండి", style: TextStyle(color: orangeThemeColor)),
-                      )
                     ],
-                  )
-                ]
+                  ),
+                ),
               ],
             ),
           ),

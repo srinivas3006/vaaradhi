@@ -4,8 +4,17 @@ import 'package:varadhi/core/theme/app_theme.dart';
 import 'package:varadhi/core/state/locale_cubit.dart';
 import 'package:varadhi/core/localization/app_localizations.dart';
 
-class LanguageSelectionScreen extends StatelessWidget {
+import 'package:varadhi/core/state/auth_cubit.dart';
+
+class LanguageSelectionScreen extends StatefulWidget {
   const LanguageSelectionScreen({super.key});
+
+  @override
+  State<LanguageSelectionScreen> createState() => _LanguageSelectionScreenState();
+}
+
+class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
+  String? _updatingLanguage;
 
   @override
   Widget build(BuildContext context) {
@@ -62,7 +71,39 @@ class LanguageSelectionScreen extends StatelessWidget {
     final isSelected = currentLocale.languageCode == languageCode;
 
     return InkWell(
-      onTap: () {
+      onTap: _updatingLanguage != null || isSelected ? null : () async {
+        final authCubit = context.read<AuthCubit>();
+        final user = authCubit.state.user;
+
+        // Sync with backend if logged in
+        if (user != null && !authCubit.state.isGuest) {
+          setState(() {
+            _updatingLanguage = languageCode;
+          });
+
+          final Map<String, dynamic> data = {
+            'full_name': user.fullName,
+            'preferred_language': languageCode,
+            'theme': user.theme ?? 'light',
+            'font_size': user.fontSize ?? 15,
+          };
+
+          try {
+            await authCubit.updateProfile(data);
+          } catch (e) {
+            if (!context.mounted) return;
+            setState(() {
+              _updatingLanguage = null;
+            });
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(authCubit.state.error ?? 'Failed to update language')),
+            );
+            return;
+          }
+          if (!context.mounted) return;
+        }
+
+        if (!context.mounted) return;
         context.read<LocaleCubit>().changeLanguage(Locale(languageCode));
         Navigator.pop(context);
       },
@@ -98,6 +139,12 @@ class LanguageSelectionScreen extends StatelessWidget {
             ),
             if (isSelected)
               const Icon(Icons.check_circle, color: AppColors.primary)
+            else if (_updatingLanguage == languageCode)
+              const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+              )
             else
               Icon(Icons.radio_button_unchecked, color: AppColors.textSecondary.withValues(alpha: 0.5)),
           ],

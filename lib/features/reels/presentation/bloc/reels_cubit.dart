@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:varadhi/core/utils/error_message_ext.dart';
 import 'package:varadhi/core/repositories/article_repository.dart';
 import 'package:varadhi/core/models/article.dart';
 import 'reels_state.dart';
@@ -17,7 +18,7 @@ class ReelsCubit extends Cubit<ReelsState> {
         nextCursor: response.meta?.next,
       ));
     } catch (e) {
-      emit(ReelsError(e.toString()));
+      emit(ReelsError(e.errorMessage));
     }
   }
 

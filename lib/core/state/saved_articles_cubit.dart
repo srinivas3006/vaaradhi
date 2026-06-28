@@ -1,49 +1,25 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../models/article.dart';
+import '../repositories/article_repository.dart';
+import '../storage/secure_storage_service.dart';
 
 class SavedArticlesCubit extends Cubit<List<Article>> {
-  static const _storageKey = 'saved_articles_v2';
+  final ArticleRepository repository;
+  final SecureStorageService secureStorage;
 
-  SavedArticlesCubit() : super([]) {
-    _loadSavedArticles();
+  SavedArticlesCubit({required this.repository, required this.secureStorage}) : super([]) {
+    loadBookmarks();
   }
 
-  Future<void> _loadSavedArticles() async {
+  Future<void> loadBookmarks() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final String? data = prefs.getString(_storageKey);
-      if (data != null) {
-        final List<dynamic> jsonList = jsonDecode(data);
-        final articles = jsonList
-            .map((json) => Article.fromMap(Map<String, String>.from(json)))
-            .toList();
-        
-        // Ensure no duplicates on load
-        final uniqueArticles = <Article>[];
-        final seenIds = <String>{};
-        for (var article in articles) {
-          if (!seenIds.contains(article.id)) {
-            uniqueArticles.add(article);
-            seenIds.add(article.id);
-          }
-        }
-        emit(uniqueArticles);
-      }
+      final token = await secureStorage.getAccessToken();
+      if (token == null || token.isEmpty) return;
+      final response = await repository.getBookmarks();
+      emit(response.data ?? []);
     } catch (e) {
-      debugPrint('Failed to load saved articles: $e');
-    }
-  }
-
-  Future<void> _saveToStorage(List<Article> articles) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final jsonList = articles.map((a) => a.toMap()).toList();
-      await prefs.setString(_storageKey, jsonEncode(jsonList));
-    } catch (e) {
-      debugPrint('Failed to save articles: $e');
+      debugPrint('Failed to load bookmarks: $e');
     }
   }
 
@@ -51,23 +27,24 @@ class SavedArticlesCubit extends Cubit<List<Article>> {
     return state.any((article) => article.id == id);
   }
 
-  void toggleSave(Article article) {
-    if (isSaved(article.id)) {
-      removeArticleById(article.id);
+  Future<void> toggleSave(Article article) async {
+    final bool currentlySaved = isSaved(article.id);
+    
+    // Optimistic UI update
+    if (currentlySaved) {
+      final newState = state.where((a) => a.id != article.id).toList();
+      emit(newState);
     } else {
-      // Deduplicate and Add
-      final newState = List<Article>.from(state);
-      if (!newState.any((a) => a.id == article.id)) {
-        newState.add(article);
-        emit(newState);
-        _saveToStorage(newState);
-      }
+      final newState = List<Article>.from(state)..add(article);
+      emit(newState);
     }
-  }
 
-  void removeArticleById(String id) {
-    final newState = state.where((a) => a.id != id).toList();
-    emit(newState);
-    _saveToStorage(newState);
+    try {
+      await repository.toggleBookmark(article.slug);
+    } catch (e) {
+      debugPrint('Failed to toggle bookmark: $e');
+      // Revert optimistic update on failure by reloading
+      loadBookmarks();
+    }
   }
 }

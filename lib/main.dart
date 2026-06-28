@@ -11,7 +11,10 @@ import 'features/onboarding/presentation/pages/splash_screen.dart';
 import 'features/onboarding/presentation/pages/permissions_screen.dart';
 import 'core/navigation/main_navigation.dart';
 import 'features/news/presentation/pages/top_news_feed_screen.dart';
+import 'features/auth/presentation/screens/login_screen.dart';
+import 'features/auth/presentation/pages/signup_screen.dart';
 import 'features/news/presentation/bloc/news_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:varadhi/core/state/locale_cubit.dart';
 import 'package:varadhi/core/localization/app_localizations.dart';
@@ -19,13 +22,30 @@ import 'package:varadhi/features/epaper/presentation/bloc/epaper_cubit.dart';
 import 'package:varadhi/features/reels/presentation/bloc/reels_cubit.dart';
 import 'package:varadhi/features/news/presentation/bloc/news_upload_cubit.dart';
 import 'package:varadhi/features/news/presentation/bloc/article_detail_cubit.dart';
+import 'package:varadhi/features/search/presentation/bloc/search_cubit.dart';
+import 'package:varadhi/features/search/presentation/pages/search_screen.dart';
+import 'package:varadhi/features/polls/presentation/bloc/polls_cubit.dart';
+import 'package:varadhi/features/polls/presentation/pages/polls_screen.dart';
 
+import 'package:varadhi/core/services/firebase_service.dart';
+import 'package:varadhi/core/services/notification_service.dart';
 import 'core/di/injection.dart';
+import 'package:firebase_core/firebase_core.dart' hide FirebaseService;
+import 'firebase_options.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+  await FirebaseService.init();
+  await NotificationService().init();
   setupLocator();
-  runApp(const VaradhiApp());
+  runApp(
+    const ProviderScope(
+      child: VaradhiApp(),
+    ),
+  );
 }
 
 class VaradhiApp extends StatelessWidget {
@@ -45,7 +65,7 @@ class VaradhiApp extends StatelessWidget {
           create: (context) => NotificationCubit(),
         ),
         BlocProvider<SavedArticlesCubit>(
-          create: (context) => SavedArticlesCubit(),
+          create: (context) => SavedArticlesCubit(repository: sl(), secureStorage: sl()),
         ),
         BlocProvider<AuthCubit>(
           create: (context) => AuthCubit(authRepository: sl()),
@@ -71,9 +91,28 @@ class VaradhiApp extends StatelessWidget {
         BlocProvider<ArticleDetailCubit>(
           create: (context) => ArticleDetailCubit(repository: sl()),
         ),
+        BlocProvider<SearchCubit>(
+          create: (context) => SearchCubit(repository: sl()),
+        ),
+        BlocProvider<PollsCubit>(
+          create: (context) => PollsCubit(repository: sl()),
+        ),
       ],
-      child: BlocBuilder<LocaleCubit, Locale>(
-        builder: (context, locale) {
+      child: BlocListener<AuthCubit, AuthState>(
+        listenWhen: (previous, current) => previous.user != current.user && current.user != null,
+        listener: (context, state) {
+          final user = state.user;
+          if (user != null) {
+            if (user.preferredLanguage != null) {
+              context.read<LocaleCubit>().changeLanguage(Locale(user.preferredLanguage!));
+            }
+            if (user.theme != null) {
+              context.read<ThemeCubit>().setThemeMode(user.theme!);
+            }
+          }
+        },
+        child: BlocBuilder<LocaleCubit, Locale>(
+          builder: (context, locale) {
           return BlocBuilder<ThemeCubit, ThemeMode>(
             builder: (context, themeMode) {
           return MaterialApp(
@@ -98,13 +137,18 @@ class VaradhiApp extends StatelessWidget {
             routes: {
               '/': (context) => const SplashScreen(),
               '/permissions': (context) => const PermissionsScreen(),
+              '/login': (context) => const LoginScreen(),
+              '/register': (context) => const SignUpScreen(),
               '/top_news': (context) => const TopNewsFeedScreen(),
               '/main': (context) => const MainNavigation(),
+              '/search': (context) => const SearchScreen(),
+              '/polls': (context) => const PollsScreen(),
             },
           );
         },
       );
     },
+  ),
   ),
 );
   }

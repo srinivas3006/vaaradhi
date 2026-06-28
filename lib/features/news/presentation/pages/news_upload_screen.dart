@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:varadhi/core/utils/error_message_ext.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -7,6 +8,10 @@ import 'package:varadhi/core/state/auth_cubit.dart';
 import 'package:varadhi/features/news/presentation/bloc/news_upload_cubit.dart';
 import 'package:varadhi/features/news/presentation/bloc/news_upload_state.dart';
 import 'package:varadhi/features/auth/presentation/pages/signup_screen.dart';
+import 'package:get_it/get_it.dart';
+import 'package:varadhi/core/network/api_client.dart';
+import 'package:varadhi/core/services/location_service.dart';
+import 'package:varadhi/core/repositories/ugc_repository.dart';
 
 class NewsUploadScreen extends StatefulWidget {
   const NewsUploadScreen({super.key});
@@ -17,24 +22,26 @@ class NewsUploadScreen extends StatefulWidget {
 
 class _NewsUploadScreenState extends State<NewsUploadScreen> {
   String _selectedCategory = 'General';
-  String _selectedDistrict = 'Hyderabad';
+  List<String> _categories = ['General', 'Politics', 'Sports', 'Cinema'];
   String _mediaType = 'IMAGE'; 
   
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _contentController = TextEditingController();
+  final TextEditingController _districtController = TextEditingController();
+  final TextEditingController _mobileController = TextEditingController();
+  final TextEditingController _otpController = TextEditingController();
+  bool _isOtpSent = false;
+  bool _isOtpVerified = false;
 
   int _selectedTabIndex = 0; // 0: Upload News, 1: Dashboard
   
   File? _selectedMedia;
 
-  // Dynamic submissions for testing
-  List<Map<String, String>> _submissions = [
-    {'title': "City traffic diverted due to heavy rains", 'status': 'Published', 'date': "12 Jun 2026"},
-    {'title': "New local business opens in Hyderabad", 'status': 'Pending', 'date': "12 Jun 2026"},
-    {'title': "Sports tournament results delayed", 'status': 'Published', 'date': "11 Jun 2026"},
-    {'title': "Local leader addresses the public", 'status': 'Pending', 'date': "10 Jun 2026"},
-    {'title': "Road repair work left unfinished", 'status': 'Rejected', 'date': "09 Jun 2026"},
-  ];
+  final UgcRepository _ugcRepo = GetIt.instance<UgcRepository>();
+  bool _isLoadingDashboard = true;
+  Map<String, dynamic>? _dashboardData;
+  List<dynamic> _submissions = [];
+  String? _dashboardError;
 
   Future<void> _pickMedia() async {
     // Request storage permissions
@@ -53,16 +60,75 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _fetchCategories();
+    _fetchDashboard();
+  }
+
+  Future<void> _fetchDashboard() async {
+    if (!context.read<AuthCubit>().state.isLoggedIn) return;
+    setState(() {
+      _isLoadingDashboard = true;
+      _dashboardError = null;
+    });
+    try {
+      final dashData = await _ugcRepo.getDashboard();
+      final subsData = await _ugcRepo.getSubmissions();
+      if (mounted) {
+        setState(() {
+          _dashboardData = dashData['data'];
+          _submissions = subsData['data'] ?? subsData['results'] ?? [];
+          _isLoadingDashboard = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _dashboardError = e.errorMessage;
+          _isLoadingDashboard = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _fetchCategories() async {
+    try {
+      final api = GetIt.instance<ApiClient>();
+      final res = await api.get('/categories/');
+      if (res.data != null && res.data['data'] != null) {
+        final List<dynamic> catData = res.data['data'];
+        setState(() {
+          _categories = catData.map((e) => e['name'].toString()).toList();
+          if (_categories.isNotEmpty && !_categories.contains(_selectedCategory)) {
+            _selectedCategory = _categories.first;
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
+  @override
   void dispose() {
     _titleController.dispose();
     _contentController.dispose();
+    _districtController.dispose();
+    _mobileController.dispose();
+    _otpController.dispose();
     super.dispose();
   }
 
   Future<void> _submitFormToServer() async {
-    if (_titleController.text.isEmpty || _contentController.text.isEmpty) {
+    if (_titleController.text.isEmpty || _contentController.text.isEmpty || _districtController.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("దయచేసి శీర్షిక మరియు వార్త వివరాలను పూరించండి")),
+        const SnackBar(content: Text("దయచేసి శీర్షిక, జిల్లా మరియు వార్త వివరాలను పూరించండి")),
+      );
+      return;
+    }
+
+    if (!_isOtpVerified) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Please verify your mobile number with OTP first.")),
       );
       return;
     }
@@ -75,13 +141,39 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
       return;
     }
 
+    double lat = 0.0;
+    double lon = 0.0;
+    try {
+      final loc = await GetIt.instance<LocationService>().getCurrentLocation();
+      if (!mounted) return;
+      if (loc != null) {
+        lat = loc.latitude;
+        lon = loc.longitude;
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Location is required to submit news.")),
+        );
+        return;
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Failed to fetch location.")),
+      );
+      return;
+    }
+
+    if (!mounted) return;
     context.read<NewsUploadCubit>().submitNews(
-      mobile: user.mobile,
+      mobile: _mobileController.text.trim(),
       title: _titleController.text,
       description: _contentController.text,
       category: _selectedCategory,
       contentType: _mediaType == 'VIDEO' ? 'VIDEO' : 'IMAGE',
-      district: _selectedDistrict,
+      district: _districtController.text,
+      locationLat: lat,
+      locationLon: lon,
+      mediaPath: _selectedMedia?.path,
     );
   }
 
@@ -136,43 +228,54 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
       );
     }
 
-    return BlocListener<NewsUploadCubit, NewsUploadState>(
-      listener: (context, state) {
-        if (state is NewsUploadSuccess) {
-          showDialog(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: const Text("Submitted for review"),
-              content: const Text("మీ వార్త సమీక్షకు పంపబడింది."),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Navigator.pop(context); // Dismiss alert modal
-                    setState(() {
-                      _submissions.insert(0, {
-                        'title': _titleController.text,
-                        'status': 'Pending',
-                        'date': 'Just now',
-                      });
-                      _titleController.clear();
-                      _contentController.clear();
-                      _selectedMedia = null;
-                      _selectedTabIndex = 1; // Switch to dashboard on success
-                    });
-                  },
-                  child: const Text("సరే"),
-                )
-              ],
-            ),
-          );
-        } else if (state is NewsUploadError) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Error: ${state.message}")),
-          );
-        }
-      },
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<NewsUploadCubit, NewsUploadState>(
+          listener: (context, state) {
+            if (state is NewsUploadSuccess) {
+              showDialog(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text("Submitted for review"),
+                  content: const Text("మీ వార్త సమీక్షకు పంపబడింది."),
+                  actions: [
+                    TextButton(
+                      onPressed: () {
+                        Navigator.pop(context); // Dismiss alert modal
+                        setState(() {
+                          _fetchDashboard();
+                          _titleController.clear();
+                          _contentController.clear();
+                          _selectedMedia = null;
+                          _selectedTabIndex = 1; // Switch to dashboard on success
+                        });
+                      },
+                      child: const Text("సరే"),
+                    )
+                  ],
+                ),
+              );
+            } else if (state is NewsUploadError) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text("Error: ${state.message}")),
+              );
+            }
+          },
+        ),
+        BlocListener<AuthCubit, AuthState>(
+          listener: (context, state) {
+            if (state.isLoggedIn) {
+              _fetchDashboard();
+            }
+          },
+        ),
+      ],
       child: Scaffold(
         backgroundColor: Colors.grey[50],
+        appBar: AppBar(
+          title: const Text("Reporter Space", style: TextStyle(fontWeight: FontWeight.bold)),
+          elevation: 0,
+        ),
         body: SafeArea(
           child: Column(
             children: [
@@ -273,8 +376,8 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
                     const Text("Category", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                     const SizedBox(height: 6),
                     _buildDropdown(
-                      value: _selectedCategory,
-                      items: ['General', 'Politics', 'Sports', 'Cinema'],
+                      value: _categories.contains(_selectedCategory) ? _selectedCategory : (_categories.isNotEmpty ? _categories.first : 'General'),
+                      items: _categories.isNotEmpty ? _categories : ['General'],
                       onChanged: (val) => setState(() => _selectedCategory = val!),
                     ),
                   ],
@@ -287,16 +390,85 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
                   children: [
                     const Text("District", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                     const SizedBox(height: 6),
-                    _buildDropdown(
-                      value: _selectedDistrict,
-                      items: ['Hyderabad', 'Warangal', 'Nizamabad', 'Khammam'],
-                      onChanged: (val) => setState(() => _selectedDistrict = val!),
+                    TextField(
+                      controller: _districtController,
+                      decoration: _inputDecoration(hint: "Enter district"),
                     ),
                   ],
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 16),
+
+          const Text("Mobile Verification", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _mobileController,
+                  decoration: _inputDecoration(hint: "10-digit Mobile No"),
+                  keyboardType: TextInputType.phone,
+                  enabled: !_isOtpVerified,
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (!_isOtpSent && !_isOtpVerified)
+                ElevatedButton(
+                  onPressed: () async {
+                    if (_mobileController.text.length != 10) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Enter a valid 10-digit mobile number.")));
+                      return;
+                    }
+                    await context.read<NewsUploadCubit>().sendOtp(_mobileController.text);
+                    if (!mounted) return;
+                    setState(() {
+                      _isOtpSent = true;
+                    });
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("OTP Sent!")));
+                  },
+                  style: ElevatedButton.styleFrom(backgroundColor: orangeThemeColor),
+                  child: const Text("Send OTP", style: TextStyle(color: Colors.white)),
+                ),
+            ],
+          ),
+          if (_isOtpSent && !_isOtpVerified) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _otpController,
+                    decoration: _inputDecoration(hint: "Enter OTP"),
+                    keyboardType: TextInputType.number,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  onPressed: () async {
+                    try {
+                      await context.read<NewsUploadCubit>().verifyOtp(_mobileController.text, _otpController.text);
+                      if (!mounted) return;
+                      setState(() {
+                        _isOtpVerified = true;
+                      });
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("OTP Verified!")));
+                    } catch (e) {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Invalid OTP.")));
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+                  child: const Text("Verify", style: TextStyle(color: Colors.white)),
+                ),
+              ],
+            ),
+          ],
+          if (_isOtpVerified) ...[
+            const SizedBox(height: 6),
+            const Text("Mobile Verified ✅", style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
+          ],
           const SizedBox(height: 16),
 
           const Text("Upload Media Type", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
@@ -370,32 +542,15 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
           const SizedBox(height: 6),
           Container(
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.grey[300]!)),
-            child: Column(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(color: Colors.grey[100], borderRadius: const BorderRadius.vertical(top: Radius.circular(8))),
-                  child: Row(
-                    children: [
-                      Icon(Icons.format_bold, size: 18, color: Colors.grey[600]),
-                      const SizedBox(width: 12),
-                      Icon(Icons.format_italic, size: 18, color: Colors.grey[600]),
-                      const SizedBox(width: 12),
-                      Icon(Icons.link, size: 18, color: Colors.grey[600]),
-                    ],
-                  ),
-                ),
-                TextField(
-                  controller: _contentController,
-                  maxLines: 8,
-                  decoration: const InputDecoration(
-                    hintText: "Write the news content here in detail...",
-                    hintStyle: TextStyle(color: Colors.grey, fontSize: 13),
-                    contentPadding: EdgeInsets.all(12),
-                    border: InputBorder.none,
-                  ),
-                ),
-              ],
+            child: TextField(
+              controller: _contentController,
+              maxLines: 8,
+              decoration: const InputDecoration(
+                hintText: "Write the news content here in detail...",
+                hintStyle: TextStyle(color: Colors.grey, fontSize: 13),
+                contentPadding: EdgeInsets.all(12),
+                border: InputBorder.none,
+              ),
             ),
           ),
           const SizedBox(height: 24),
@@ -448,86 +603,154 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
   }
 
   Widget _buildDashboardView(Color orangeThemeColor) {
-    int totalNews = _submissions.length;
-    int pendingNews = _submissions.where((s) => s['status'] == 'Pending').length;
-    int publishedNews = _submissions.where((s) => s['status'] == 'Published').length;
-    int rejectedNews = _submissions.where((s) => s['status'] == 'Rejected').length;
+    if (_isLoadingDashboard) {
+      return const Center(
+        child: CircularProgressIndicator(color: Color(0xFFFF5A00)),
+      );
+    }
+
+    if (_dashboardError != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.error_outline, size: 48, color: Colors.red),
+              const SizedBox(height: 16),
+              Text(
+                "Error loading dashboard: $_dashboardError",
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.red),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: _fetchDashboard,
+                style: ElevatedButton.styleFrom(backgroundColor: orangeThemeColor),
+                child: const Text("Retry", style: TextStyle(color: Colors.white)),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    int totalNews = _dashboardData?['total_submissions'] ?? _submissions.length;
+    int pendingNews = _dashboardData?['pending_count'] ?? _submissions.where((s) => s['status']?.toString().toUpperCase() == 'PENDING').length;
+    int publishedNews = (_dashboardData?['approved_count'] ?? 0) + (_dashboardData?['published_count'] ?? 0);
+    if (publishedNews == 0) {
+      publishedNews = _submissions.where((s) {
+        final stat = s['status']?.toString().toUpperCase();
+        return stat == 'PUBLISHED' || stat == 'APPROVED';
+      }).length;
+    }
+    
+    int rejectedNews = _dashboardData?['rejected_count'] ?? 0;
+    if (rejectedNews == 0) {
+      rejectedNews = _submissions.where((s) => s['status']?.toString().toUpperCase() == 'REJECTED').length;
+    }
+
+    // Infer rejected if not provided explicitly but totals mismatch
+    if (rejectedNews == 0 && totalNews > (pendingNews + publishedNews)) {
+      rejectedNews = totalNews - pendingNews - publishedNews;
+    }
 
     bool isNewReporter = _submissions.isEmpty;
 
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text("Your Statistics", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.grey[800])),
-                const SizedBox(height: 12),
-                GridView.count(
-                  crossAxisCount: 2,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                  childAspectRatio: 1.5,
-                  children: [
-                    _buildStatCard("Total Submitted", totalNews, Icons.article, Colors.blue),
-                    _buildStatCard("Pending", pendingNews, Icons.pending_actions, Colors.orange),
-                    _buildStatCard("Published", publishedNews, Icons.check_circle, Colors.green),
-                    _buildStatCard("Rejected", rejectedNews, Icons.cancel, Colors.red),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                Text("Recent Submissions", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.grey[800])),
-                const SizedBox(height: 12),
-              ],
-            ),
-          ),
-        ),
-        if (isNewReporter)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(
+    return RefreshIndicator(
+      onRefresh: _fetchDashboard,
+      color: orangeThemeColor,
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.newspaper, size: 80, color: Colors.grey[300]),
-                  const SizedBox(height: 16),
-                  Text(
-                    "You haven't submitted any news yet.",
-                    style: TextStyle(fontSize: 16, color: Colors.grey[600], fontWeight: FontWeight.w500),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    "Head over to 'Upload News' to get started!",
-                    style: TextStyle(fontSize: 14, color: Colors.grey[400]),
+                  Text("Your Statistics", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.grey[800])),
+                  const SizedBox(height: 12),
+                  GridView.count(
+                    crossAxisCount: 2,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    childAspectRatio: 1.5,
+                    children: [
+                      _buildStatCard("Total Submitted", totalNews, Icons.article, Colors.blue),
+                      _buildStatCard("Pending", pendingNews, Icons.pending_actions, Colors.orange),
+                      _buildStatCard("Published", publishedNews, Icons.check_circle, Colors.green),
+                      _buildStatCard("Rejected", rejectedNews, Icons.cancel, Colors.red),
+                    ],
                   ),
                   const SizedBox(height: 24),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: orangeThemeColor,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                    ),
-                    onPressed: () => setState(() => _selectedTabIndex = 0),
-                    child: const Text("Post your first news", style: TextStyle(color: Colors.white)),
-                  )
+                  Text("Recent Submissions", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.grey[800])),
+                  const SizedBox(height: 12),
                 ],
               ),
             ),
-          )
-        else
-          SliverList(
-            delegate: SliverChildBuilderDelegate(
-              (context, index) {
-                final sub = _submissions[index];
-                return _buildStatusListItem(sub['title']!, sub['status']!, sub['date']!);
-              },
-              childCount: _submissions.length,
-            ),
           ),
-      ],
+          if (isNewReporter)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.newspaper, size: 80, color: Colors.grey[300]),
+                    const SizedBox(height: 16),
+                    Text(
+                      "You haven't submitted any news yet.",
+                      style: TextStyle(fontSize: 16, color: Colors.grey[600], fontWeight: FontWeight.w500),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      "Head over to 'Upload News' to get started!",
+                      style: TextStyle(fontSize: 14, color: Colors.grey[400]),
+                    ),
+                    const SizedBox(height: 24),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: orangeThemeColor,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                      onPressed: () => setState(() => _selectedTabIndex = 0),
+                      child: const Text("Post your first news", style: TextStyle(color: Colors.white)),
+                    )
+                  ],
+                ),
+              ),
+            )
+          else
+            SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  final sub = _submissions[index];
+                  final title = sub['title'] ?? 'Untitled';
+                  
+                  // Normalize status display string
+                  String statusStr = sub['status']?.toString() ?? 'PENDING';
+                  if (statusStr.toUpperCase() == 'PUBLISHED' || statusStr.toUpperCase() == 'APPROVED') {
+                    statusStr = 'Published';
+                  } else if (statusStr.toUpperCase() == 'PENDING') {
+                    statusStr = 'Pending';
+                  } else if (statusStr.toUpperCase() == 'REJECTED') {
+                    statusStr = 'Rejected';
+                  }
+                  
+                  final date = sub['created_at'] != null && sub['created_at'].toString().length >= 10
+                      ? sub['created_at'].toString().substring(0, 10)
+                      : (sub['created_at']?.toString() ?? '');
+                      
+                  return _buildStatusListItem(title, statusStr, date);
+                },
+                childCount: _submissions.length,
+              ),
+            ),
+        ],
+      ),
     );
   }
 

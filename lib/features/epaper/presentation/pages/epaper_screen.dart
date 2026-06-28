@@ -1,22 +1,19 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:photo_view/photo_view_gallery.dart';
 import 'package:varadhi/core/theme/app_theme.dart';
-import 'package:varadhi/features/epaper/presentation/bloc/epaper_cubit.dart';
-import 'package:varadhi/features/epaper/presentation/bloc/epaper_state.dart';
+import 'package:varadhi/features/epaper/presentation/providers/epaper_provider.dart';
 
-class EpaperScreen extends StatefulWidget {
+class EpaperScreen extends ConsumerStatefulWidget {
   const EpaperScreen({super.key});
 
   @override
-  State<EpaperScreen> createState() => _EpaperScreenState();
+  ConsumerState<EpaperScreen> createState() => _EpaperScreenState();
 }
 
-class _EpaperScreenState extends State<EpaperScreen> {
-  final List<String> _editions = ['Main Edition', 'District Edition', 'Sunday Special', 'Magazine'];
-  String _selectedEdition = 'Main Edition';
-
+class _EpaperScreenState extends ConsumerState<EpaperScreen> {
+  int _selectedEditionIndex = 0;
   late PhotoViewController _photoViewController;
   int _currentPage = 1;
 
@@ -24,7 +21,12 @@ class _EpaperScreenState extends State<EpaperScreen> {
   void initState() {
     super.initState();
     _photoViewController = PhotoViewController();
-    context.read<EpaperCubit>().fetchEpaper(_selectedEdition);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final state = ref.read(epaperNotifierProvider);
+      if (state.epapers.isEmpty && !state.isLoading) {
+        ref.read(epaperNotifierProvider.notifier).fetchFirstPage();
+      }
+    });
   }
 
   @override
@@ -48,6 +50,7 @@ class _EpaperScreenState extends State<EpaperScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final state = ref.watch(epaperNotifierProvider);
 
     return Scaffold(
       backgroundColor: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
@@ -56,15 +59,11 @@ class _EpaperScreenState extends State<EpaperScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.calendar_today_outlined),
-            onPressed: () {
-              // Open date picker
-            },
+            onPressed: () {},
           ),
           IconButton(
             icon: const Icon(Icons.location_on_outlined),
-            onPressed: () {
-              // Open district selector
-            },
+            onPressed: () {},
           ),
           const SizedBox(width: 8),
         ],
@@ -72,62 +71,69 @@ class _EpaperScreenState extends State<EpaperScreen> {
       body: Column(
         children: [
           // Edition Filters
-          Container(
-            height: 50,
-            color: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              itemCount: _editions.length,
-              itemBuilder: (context, index) {
-                final edition = _editions[index];
-                final isSelected = edition == _selectedEdition;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8.0),
-                  child: InkWell(
-                    onTap: () {
-                      setState(() {
-                        _selectedEdition = edition;
-                        _currentPage = 1; // reset page
-                      });
-                      context.read<EpaperCubit>().fetchEpaper(edition);
-                    },
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: isSelected ? AppColors.primary : (isDark ? AppColors.cardDark : AppColors.cardLight),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: isSelected ? AppColors.primary : (isDark ? Colors.white24 : Colors.black12),
+          if (state.epapers.isNotEmpty)
+            Container(
+              height: 50,
+              color: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                itemCount: state.epapers.length,
+                itemBuilder: (context, index) {
+                  final epaper = state.epapers[index];
+                  final isSelected = index == _selectedEditionIndex;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8.0),
+                    child: InkWell(
+                      onTap: () {
+                        setState(() {
+                          _selectedEditionIndex = index;
+                          _currentPage = 1; // reset page
+                        });
+                      },
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: isSelected ? AppColors.primary : (isDark ? AppColors.cardDark : AppColors.cardLight),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: isSelected ? AppColors.primary : (isDark ? Colors.white24 : Colors.black12),
+                          ),
                         ),
-                      ),
-                      child: Center(
-                        child: Text(
-                          edition,
-                          style: TextStyle(
-                            color: isSelected ? Colors.white : AppColors.textSecondary,
-                            fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                            fontSize: 13,
+                        child: Center(
+                          child: Text(
+                            epaper.title,
+                            style: TextStyle(
+                              color: isSelected ? Colors.white : AppColors.textSecondary,
+                              fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                              fontSize: 13,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ),
+            
           // E-Paper Viewer
           Expanded(
-            child: BlocBuilder<EpaperCubit, EpaperState>(
-              builder: (context, state) {
-                if (state is EpaperLoading || state is EpaperInitial) {
+            child: Builder(
+              builder: (context) {
+                if (state.isLoading && state.epapers.isEmpty) {
                   return const Center(child: CircularProgressIndicator(color: AppColors.primary));
-                } else if (state is EpaperError) {
-                  return Center(child: Text('Error: ${state.message}'));
-                } else if (state is EpaperLoaded) {
-                  final currentPages = state.pages;
+                } else if (state.error != null && state.epapers.isEmpty) {
+                  return Center(child: Text('Error: ${state.error}'));
+                } else if (state.epapers.isNotEmpty) {
+                  if (_selectedEditionIndex >= state.epapers.length) {
+                    return const Center(child: Text('Invalid selection'));
+                  }
+                  
+                  final selectedEpaper = state.epapers[_selectedEditionIndex];
+                  final currentPages = selectedEpaper.pages ?? [];
+                  
                   if (currentPages.isEmpty) {
                     return const Center(child: Text('No pages found for this edition'));
                   }

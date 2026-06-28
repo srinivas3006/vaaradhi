@@ -8,4 +8,17 @@ class ThemeCubit extends Cubit<ThemeMode> {
   void toggleTheme(bool isDark) {
     emit(isDark ? ThemeMode.dark : ThemeMode.light);
   }
+
+  void setThemeMode(String mode) {
+    switch (mode) {
+      case 'dark':
+        emit(ThemeMode.dark);
+        break;
+      case 'light':
+        emit(ThemeMode.light);
+        break;
+      default:
+        emit(ThemeMode.system);
+    }
+  }
 }

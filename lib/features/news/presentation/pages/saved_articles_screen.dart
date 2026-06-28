@@ -244,7 +244,7 @@ class _SavedArticlesScreenState extends State<SavedArticlesScreen> {
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(),
                           onPressed: () {
-                            context.read<SavedArticlesCubit>().removeArticleById(article.id);
+                            context.read<SavedArticlesCubit>().toggleSave(article);
                             ScaffoldMessenger.of(context).clearSnackBars();
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(

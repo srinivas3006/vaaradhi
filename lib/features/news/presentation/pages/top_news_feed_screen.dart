@@ -11,6 +11,7 @@ import 'package:varadhi/features/news/presentation/bloc/news_state.dart';
 import 'package:varadhi/features/news/presentation/bloc/article_detail_cubit.dart';
 import 'package:varadhi/features/news/presentation/bloc/article_detail_state.dart';
 import 'package:varadhi/core/navigation/main_navigation.dart';
+import 'package:varadhi/core/widgets/custom_error_widget.dart';
 import 'package:varadhi/features/news/presentation/widgets/comments_bottom_sheet.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -37,7 +38,7 @@ class _TopNewsFeedScreenState extends State<TopNewsFeedScreen> {
     });
   }
 
-  initTts() async {
+  Future<void> initTts() async {
     flutterTts = FlutterTts();
     await flutterTts.setVolume(1.0);
     await flutterTts.setSpeechRate(0.5);
@@ -71,21 +72,30 @@ class _TopNewsFeedScreenState extends State<TopNewsFeedScreen> {
     if (mounted) setState(() => isPlaying = false);
   }
 
+  // Fetch new articles automatically
   void _onPageChanged(int index, List<Article> articles) async {
     await _stop();
+
     if (!mounted) return;
+
+    final currentArticle = articles[index];
+
     setState(() {
       _currentIndex = index;
     });
 
-    if (index >= articles.length - 3) {
-      context.read<NewsBloc>().add(const LoadMoreNews());
-    }
-    
-    // Fetch details/reactions for the current article
-    context.read<ArticleDetailCubit>().fetchArticleDetail(articles[index]);
-  }
+    context
+        .read<ArticleDetailCubit>()
+        .fetchArticleDetail(currentArticle);
 
+    // Load more when the user reaches the end
+    if (index >= articles.length - 2) {
+      context.read<NewsBloc>().add(
+        const LoadMoreNews(),
+      );
+    }
+  }
+  
   void _navigateToMain() {
     _stop();
     Navigator.pushReplacement(
@@ -125,71 +135,102 @@ class _TopNewsFeedScreenState extends State<TopNewsFeedScreen> {
             List<Article> displayArticles = [];
             if (state is NewsLoaded && state.articles.isNotEmpty) {
                displayArticles = state.articles;
+             } else if (state is NewsLoading) {
+               return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+             } else if (state is NewsError) {
+                return CustomErrorWidget(
+                  error: state.message,
+                  onRetry: () {
+                    context.read<NewsBloc>().add(const FetchHomeNews());
+                  },
+                );
              } else {
-               // DUMMY DATA FOR TESTING
-               displayArticles = [
-                  Article(id: 'dummy1', title: 'ట్రంప్ ఒక్కడు పోతే అంత సెట్... (Trump goes, everything sets)', summary: 'This is a mocked news article for testing the Top News Feed screen. ఈ వార్త కేవలం టెస్టింగ్ కోసం మాత్రమే సృష్టించబడింది. (This news is created only for testing.) यह समाचार केवल परीक्षण के लिए बनाया गया है।', content: '', category: 'రాజకీయాలు', timeAgo: 'Just now', imageUrl: 'https://images.unsplash.com/photo-1515694346937-94d85e41e6f0?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80', views: '1.2k'),
-                  Article(id: 'dummy2', title: 'ప్రత్యేక ఇంటర్వ్యూ: తాజా రాజకీయ పరిణామాలపై చర్చ', summary: 'ముఖ్యమంత్రి తాజా నిర్ణయాలపై విపక్షాల స్పందన. మరిన్ని వివరాలు ఈ ప్రత్యేక కథనంలో చదవండి.', content: '', category: 'జాతీయం', timeAgo: '1 hour ago', imageUrl: 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80', views: '3.4k'),
-                  Article(id: 'dummy3', title: 'వారధి ఎక్స్‌క్లూజివ్: కొత్త ప్రభుత్వ పథకాలు', summary: 'నిరుద్యోగ యువత కోసం కొత్త పథకాలను ప్రకటించిన ప్రభుత్వం. దరఖాస్తు చేసుకోవడం ఎలాగో తెలుసుకోండి.', content: '', category: 'విద్య', timeAgo: '3 hours ago', imageUrl: 'https://images.unsplash.com/photo-1541872703-74c5e44368f9?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80', views: '5k'),
-               ];
+               return const Center(child: Text('No articles available.', style: TextStyle(color: Colors.white)));
              }
 
             // Ensure we fetch reactions for the first item
-            if (_currentIndex == 0 && state is NewsLoaded && state.articles.isNotEmpty) {
+            if (_currentIndex == 0) {
                context.read<ArticleDetailCubit>().fetchArticleDetail(displayArticles[0]);
             }
 
             return PageView.builder(
               controller: _pageController,
               scrollDirection: Axis.vertical,
+              physics: const BouncingScrollPhysics(),
+              pageSnapping: true,
               itemCount: displayArticles.length,
               onPageChanged: (index) => _onPageChanged(index, displayArticles),
               itemBuilder: (context, index) {
+                if (displayArticles.isEmpty) return const SizedBox.shrink();
+                
                 final article = displayArticles[index];
-                return Column(
-                  children: [
-                    // 1. TOP HALF: Image block
-                    Expanded(
-                      flex: 40,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          CachedNetworkImage(
-                            imageUrl: displayArticles.isEmpty ? '' : displayArticles[index].imageUrl,
-                            fit: BoxFit.cover,
-                            placeholder: (context, url) => Container(color: const Color(0xFF1E1E1E)),
-                            errorWidget: (context, url, error) => Container(
-                              color: const Color(0xFF1E1E1E),
-                              child: const Icon(Icons.broken_image, color: Colors.white54, size: 50),
-                            ),
-                          ),
-                          Positioned(
-                            top: 0, left: 0, right: 0, height: 100,
-                            child: Container(
-                              decoration: const BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [Colors.black87, Colors.transparent],
+                
+                // Preload next image if exists
+                if (index + 1 < displayArticles.length) {
+                  final nextArticle = displayArticles[index + 1];
+                  precacheImage(
+                    CachedNetworkImageProvider(nextArticle.imageUrl),
+                    context,
+                  );
+                }
+
+                return AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 300),
+                  child: Column(
+                    key: ValueKey(article.id),
+                    children: [
+                      Expanded(
+                        flex: 40,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            CachedNetworkImage(
+                              imageUrl: article.imageUrl,
+                              fit: BoxFit.cover,
+                              placeholder: (context, url) =>
+                                  Container(color: const Color(0xFF1E1E1E)),
+                              errorWidget: (context, url, error) => Container(
+                                color: const Color(0xFF1E1E1E),
+                                child: const Icon(
+                                  Icons.broken_image,
+                                  color: Colors.white54,
+                                  size: 50,
                                 ),
                               ),
                             ),
-                          ),
-                        ]
-                      )
-                    ),
-                    // 2. BOTTOM HALF: Text Content
-                    Expanded(
-                      flex: 60,
-                      child: _buildNewsCard(article, context)
-                    )
-                  ]
+                            Positioned(
+                              top: 0,
+                              left: 0,
+                              right: 0,
+                              height: 100,
+                              child: Container(
+                                decoration: const BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Colors.black87,
+                                      Colors.transparent,
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        flex: 60,
+                        child: _buildNewsCard(article, context),
+                      ),
+                    ],
+                  ),
                 );
-              }
+              },
             );
           },
         ),
-      )
+      ),
     );
   }
 

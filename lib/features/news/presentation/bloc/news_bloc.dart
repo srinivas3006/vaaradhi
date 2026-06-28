@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:varadhi/core/utils/error_message_ext.dart';
 import 'package:varadhi/core/repositories/article_repository.dart';
 import 'news_event.dart';
 import 'news_state.dart';
@@ -21,7 +22,7 @@ class NewsBloc extends Bloc<NewsEvent, NewsState> {
           nextCursor: response.meta?.next,
         ));
       } catch (e) {
-        emit(NewsError(e.toString()));
+        emit(NewsError(e.errorMessage));
       }
     });
 
@@ -36,7 +37,13 @@ class NewsBloc extends Bloc<NewsEvent, NewsState> {
             pageSize: 20,
           );
           
-          final newArticles = List.of(currentState.articles)..addAll(response.data ?? []);
+          final newArticles = List.of(currentState.articles);
+          
+          for (final article in response.data ?? []) {
+            if (!newArticles.any((a) => a.id == article.id)) {
+              newArticles.add(article);
+            }
+          }
           emit(NewsLoaded(
             articles: newArticles,
             nextCursor: response.meta?.next,

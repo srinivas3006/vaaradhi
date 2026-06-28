@@ -1,20 +1,57 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:varadhi/core/theme/app_theme.dart';
 import 'package:varadhi/core/localization/app_localizations.dart';
-
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:varadhi/core/state/location_cubit.dart';
+import 'package:get_it/get_it.dart';
+import 'package:varadhi/core/services/location_service.dart';
+import 'package:varadhi/core/network/api_client.dart';
+import 'package:varadhi/core/network/api_endpoints.dart';
 class PermissionsScreen extends StatelessWidget {
   const PermissionsScreen({super.key});
 
   Future<void> _requestPermissions(BuildContext context) async {
-    // Request Location (for district-level feeds)
-    await Permission.location.request();
-    // Request Notifications (for background push alerts)
+    // Request Notifications
     await Permission.notification.request();
 
+    // Request Location and fetch data if granted
+    final locStatus = await Permission.location.request();
+    
+    if (locStatus.isGranted) {
+      final locService = GetIt.instance<LocationService>();
+      final pos = await locService.getCurrentLocation();
+      if (pos != null) {
+        final locData = await locService.reverseGeocode(pos);
+        if (locData != null) {
+          await locService.saveManualLocation(locData);
+          if (context.mounted && locData['city'] != null && locData['city']!.isNotEmpty) {
+            context.read<LocationCubit>().setLocation(locData['city']!);
+          }
+          try {
+            final apiClient = GetIt.instance<ApiClient>();
+            await apiClient.post(ApiEndpoints.userLocation, data: {
+              'latitude': pos.latitude,
+              'longitude': pos.longitude,
+              'district': locData['district'],
+              'city': locData['city'],
+              'state': locData['state'],
+              'country': locData['country'],
+            });
+          } catch (e) {
+            debugPrint('Failed to send location to backend: $e');
+          }
+        }
+      }
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('has_seen_permissions', true);
+    
     if (context.mounted) {
-      // Regardless of outcome for now, navigate to top news feed to not block user
-      Navigator.pushReplacementNamed(context, '/top_news');
+      Navigator.pushReplacementNamed(context, '/main');
+      Navigator.pushNamed(context, '/top_news');
     }
   }
 
@@ -76,8 +113,10 @@ class PermissionsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                   TextButton(
-                    onPressed: () {
-                      Navigator.pushReplacementNamed(context, '/top_news');
+                    onPressed: () async {
+                      final prefs = await SharedPreferences.getInstance();
+                      await prefs.setBool('has_seen_permissions', true);
+                      if (context.mounted) Navigator.pushReplacementNamed(context, '/main');
                     },
                     style: TextButton.styleFrom(
                       foregroundColor: AppColors.textSecondary,

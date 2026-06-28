@@ -6,6 +6,14 @@ class UgcRepository {
 
   UgcRepository({required this.apiClient});
 
+  Future<void> sendOtp({required String phone}) async {
+    await apiClient.post('/ugc/send-otp/', data: {'mobile': phone});
+  }
+
+  Future<void> verifyOtp({required String phone, required String otp}) async {
+    await apiClient.post('/ugc/verify-otp/', data: {'mobile': phone, 'otp': otp});
+  }
+
   // Submit news
   Future<void> submitNews({
     required String mobile,
@@ -13,6 +21,8 @@ class UgcRepository {
     required String description,
     required String category,
     required String contentType, // TEXT, IMAGE, VIDEO
+    required double locationLat,
+    required double locationLon,
     String mediaUrl = '',
     String district = '',
     String state = '',
@@ -26,6 +36,8 @@ class UgcRepository {
       "media_url": mediaUrl,
       "district": district,
       "state": state,
+      "location_lat": locationLat,
+      "location_lon": locationLon,
     });
   }
 
@@ -38,7 +50,16 @@ class UgcRepository {
     });
 
     final response = await apiClient.post('/ugc/upload-media/', data: formData);
-    // Assuming backend returns { "data": { "media_url": "..." } }
     return response.data['data']['media_url'] ?? '';
+  }
+
+  Future<dynamic> getDashboard() async {
+    final response = await apiClient.get('/ugc/reporter/dashboard/');
+    return response.data;
+  }
+
+  Future<dynamic> getSubmissions() async {
+    final response = await apiClient.get('/ugc/reporter/submissions/');
+    return response.data;
   }
 }

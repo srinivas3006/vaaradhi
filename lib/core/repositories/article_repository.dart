@@ -11,35 +11,25 @@ class ArticleRepository {
   Future<ApiResponse<List<Article>>> getFeed({
     String? cursor,
     int pageSize = 20,
-    String? lang,
     String? category,
     bool? breaking,
     String? state,
     String? district,
   }) async {
-    // MOCK DATA FOR TESTING TO PREVENT DIO EXCEPTION
-    await Future.delayed(const Duration(milliseconds: 500));
-    
-    final dummyArticles = List.generate(5, (index) {
-      return Article(
-        id: 'mock_article_$index',
-        title: 'ట్రంప్ ఒక్కడు పోతే అంత సెట్... (Trump goes, everything sets)',
-        summary: 'This is a mocked news article for testing the Top News Feed screen. '
-                 'ఈ వార్త కేవలం టెస్టింగ్ కోసం మాత్రమే సృష్టించబడింది. (This news is created only for testing.) '
-                 'यह समाचार केवल परीक्षण के लिए बनाया गया है।',
-        content: 'Full content of the mock article...',
-        imageUrl: 'https://picsum.photos/seed/$index/600/800',
-        category: category ?? 'General',
-        publishedAt: DateTime.now().toIso8601String(),
-        isBreaking: breaking ?? false,
-        views: '100',
-        timeAgo: 'Just now',
-      );
-    });
+    final Map<String, dynamic> params = {
+      'page_size': pageSize,
+    };
+    if (cursor != null) params['cursor'] = cursor;
+    if (category != null) params['category'] = category;
+    if (breaking != null) params['breaking'] = breaking;
+    if (state != null) params['state'] = state;
+    if (district != null) params['district'] = district;
 
-    return ApiResponse<List<Article>>(
-      data: dummyArticles,
-      meta: null,
+    final response = await apiClient.get('/articles/feed/', queryParameters: params);
+    
+    return ApiResponse<List<Article>>.fromJson(
+      response.data,
+      (data) => (data as List).map((e) => Article.fromJson(e)).toList(),
     );
   }
 
@@ -47,12 +37,10 @@ class ArticleRepository {
   Future<ApiResponse<List<Article>>> getShortsFeed({
     String? cursor,
     int pageSize = 20,
-    String? lang,
   }) async {
     final Map<String, dynamic> queryParams = {
       'cursor': ?cursor,
       'page_size': pageSize,
-      'lang': ?lang,
     };
 
     final response = await apiClient.get('/articles/shorts-feed/', queryParameters: queryParams);
@@ -63,16 +51,6 @@ class ArticleRepository {
     );
   }
 
-  // Fetch epapers
-  Future<ApiResponse<List<String>>> getEpapers({String lang = 'te'}) async {
-    final response = await apiClient.get('/articles/epapers/', queryParameters: {'lang': lang});
-    // Assuming data returns a list of objects containing a pdf_url or image_url.
-    // For now returning list of dummy URLs or parsed from real if known
-    return ApiResponse<List<String>>.fromJson(
-      response.data,
-      (data) => (data as List).map((e) => e['pdf_url'] as String? ?? e['image_url'] as String? ?? '').toList(),
-    );
-  }
 
   // Fetch article details
   Future<ApiResponse<Article>> getArticleDetail(String slug) async {
@@ -95,6 +73,40 @@ class ArticleRepository {
     return ApiResponse<Map<String, dynamic>>.fromJson(
       response.data,
       (json) => json as Map<String, dynamic>,
+    );
+  }
+
+  // Get Bookmarks
+  Future<ApiResponse<List<Article>>> getBookmarks({int page = 1}) async {
+    final response = await apiClient.get('/bookmarks/', queryParameters: {'page': page});
+    return ApiResponse<List<Article>>.fromJson(
+      response.data,
+      (data) => (data as List).map((e) => Article.fromJson(e['article'] ?? e)).toList(),
+    );
+  }
+
+  // Toggle Bookmark
+  Future<void> toggleBookmark(String slug) async {
+    await apiClient.post('/bookmarks/toggle/', data: {'object_id': slug});
+  }
+
+  // Search articles
+  Future<ApiResponse<List<Article>>> searchArticles(String query, {int page = 1}) async {
+    final response = await apiClient.get(
+      '/search/',
+      queryParameters: {'q': query, 'page': page},
+    );
+    return ApiResponse<List<Article>>.fromJson(
+      response.data,
+      (data) {
+        if (data is List) {
+          return data.map((e) => Article.fromJson(e as Map<String, dynamic>)).toList();
+        }
+        if (data is Map && data['results'] != null) {
+          return (data['results'] as List).map((e) => Article.fromJson(e as Map<String, dynamic>)).toList();
+        }
+        return [];
+      }
     );
   }
 }

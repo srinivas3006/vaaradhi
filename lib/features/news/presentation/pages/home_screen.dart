@@ -13,7 +13,11 @@ import '../../../profile/presentation/pages/profile_screen.dart';
 import 'package:varadhi/core/localization/app_localizations.dart';
 import 'package:varadhi/core/models/article.dart';
 import 'package:varadhi/core/utils/share_helper.dart';
+import 'package:varadhi/core/config/app_constants.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import '../bloc/news_bloc.dart';
+import '../bloc/news_event.dart';
+import '../bloc/news_state.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -21,12 +25,8 @@ class HomeScreen extends StatefulWidget {
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
-
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedCategoryIndex = 0;
-
-  // Generate Dummy News Data
-  late List<Article> _allDummyNews = [];
 
   // Share system variables
   final GlobalKey _shareBoundaryKey = GlobalKey();
@@ -34,65 +34,17 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isSharing = false;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _generateDummyData();
-  }
-
-  void _generateDummyData() {
-    final categories = AppLocalizations.of(context).newsCategories;
-    final titlesTe = [
-      'రాష్ట్రంలో భారీ వర్షాలు: ఐదు జిల్లాల్లో హై అలర్ట్ జారీ చేసిన వాతావరణ శాఖ',
-      'కొత్త విద్యా పథకం: విద్యార్థులకు ఉచిత ల్యాప్‌టాప్‌ల పంపిణీకి శ్రీకారం',
-      'టెక్నాలజీ: సరికొత్త ఫీచర్లతో మార్కెట్లోకి వచ్చిన బడ్జెట్ స్మార్ట్‌ఫోన్',
-      'క్రీడలు: ఫైనల్స్‌లో అద్భుత విజయం సాధించిన భారత జట్టు',
-      'ఆర్థికం: ఈ ఆర్థిక సంవత్సరంలో ఊపందుకున్న వ్యాపార వృద్ధి రేటు',
-    ];
-    final titlesEn = [
-      'Heavy Rains in State: Meteorological Dept issues High Alert in 5 districts',
-      'New Education Scheme: Free laptops distribution for students starts',
-      'Technology: Budget smartphone launched with brand new features',
-      'Sports: Indian team secures a spectacular victory in finals',
-      'Economy: Business growth rate accelerates in this fiscal year',
-    ];
-    final titlesHi = [
-      'राज्य में भारी बारिश: मौसम विभाग ने 5 जिलों में जारी किया हाई अलर्ट',
-      'नई शिक्षा योजना: छात्रों के लिए मुफ्त लैपटॉप वितरण शुरू',
-      'तकनीकी: नए फीचर्स के साथ बजट स्मार्टफोन हुआ लॉन्च',
-      'खेल: भारतीय टीम ने फाइनल में दर्ज की शानदार जीत',
-      'अर्थव्यवस्था: इस वित्तीय वर्ष में व्यापार वृद्धि दर में तेजी',
-    ];
-
-    _allDummyNews = List.generate(50, (index) {
-      final r = index % categories.length;
-      final tIndex = index % 5;
-      final lang = AppLocalizations.of(context).locale.languageCode;
-      final title = lang == 'te' ? titlesTe[tIndex] : (lang == 'hi' ? titlesHi[tIndex] : titlesEn[tIndex]);
-      final summary = lang == 'te' 
-        ? 'తాజా పరిణామాల గురించి పూర్తి సమాచారం తెలుసుకోవడానికి ఈ ఆర్టికల్‌ను చదవండి. రాష్ట్ర ప్రభుత్వం తీసుకున్న ఈ నిర్ణయం ప్రజలకు ఎంతో ప్రయోజనకరం...'
-        : (lang == 'hi' 
-            ? 'नवीनतम विकास के बारे में पूरी जानकारी प्राप्त करने के लिए इस लेख को पढ़ें। राज्य सरकार द्वारा लिया गया यह निर्णय...'
-            : 'Read this article to get full information about the latest developments. This decision taken by the state government...');
-
-      return Article(
-        id: index.toString(),
-        imageUrl: 'https://picsum.photos/seed/$index/600/400',
-        category: categories[r],
-        title: title,
-        summary: summary,
-        views: '${(math.Random().nextDouble() * 50).toStringAsFixed(1)}k',
-        timeAgo: '${(index % 12) + 1} ${lang == 'te' ? 'గంటల క్రితం' : (lang == 'hi' ? 'घंटे पहले' : 'hours ago')}',
-      );
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<NewsBloc>().add(const FetchHomeNews());
     });
   }
-
   Future<void> _handleRefresh() async {
-    // Simulate network request
+    final categories = AppLocalizations.of(context).newsCategories;
+    final cat = _selectedCategoryIndex == 0 ? null : categories[_selectedCategoryIndex];
+    context.read<NewsBloc>().add(FetchHomeNews(isRefresh: true, category: cat));
     await Future.delayed(const Duration(seconds: 1));
-    setState(() {
-      _generateDummyData();
-      _allDummyNews.shuffle();
-    });
   }
 
   void _shareArticle(Article article) async {
@@ -105,7 +57,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
     // Wait for the UI to render the Offstage widget
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final fallbackText = '${article.title}\n\n${article.summary}\n\n👉 పూర్తి వార్త చదవండి: www.varadhi.app/news/${article.id}';
+      final baseUrl = AppConstants.apiBaseUrl.replaceAll('api/v1/', '');
+      final link = article.shareUrl != null && article.shareUrl!.isNotEmpty ? article.shareUrl! : '${baseUrl}articles/${article.slug.isNotEmpty ? article.slug : article.id}';
+      final fallbackText = '${article.title}\n\n${article.summary}\n\n👉 పూర్తి వార్త చదవండి: $link';
       
       await ShareHelper.shareRepaintBoundary(
         boundaryKey: _shareBoundaryKey,
@@ -126,14 +80,26 @@ class _HomeScreenState extends State<HomeScreen> {
     final categories = AppLocalizations.of(context).newsCategories;
     final userPrefs = context.watch<PreferencesCubit>().state;
 
-    // Filter news based on category and preferences
-    final preferredNews = userPrefs.isEmpty 
-        ? _allDummyNews 
-        : _allDummyNews.where((news) => userPrefs.contains(news.category)).toList();
+    return BlocConsumer<NewsBloc, NewsState>(
+      listener: (context, state) {
+        if (state is NewsError) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(state.message)));
+        }
+      },
+      builder: (context, state) {
+        List<Article> allNews = [];
+        if (state is NewsLoaded) {
+          allNews = state.articles;
+        }
 
-    final filteredNews = _selectedCategoryIndex == 0
-        ? preferredNews
-        : preferredNews.where((news) => news.category == categories[_selectedCategoryIndex]).toList();
+        // Filter news based on category and preferences
+        final preferredNews = userPrefs.isEmpty 
+            ? allNews 
+            : allNews.where((news) => userPrefs.contains(news.category)).toList();
+
+        final filteredNews = _selectedCategoryIndex == 0
+            ? preferredNews
+            : preferredNews.where((news) => news.category == categories[_selectedCategoryIndex]).toList();
 
     return Scaffold(
       backgroundColor: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
@@ -149,7 +115,7 @@ class _HomeScreenState extends State<HomeScreen> {
               showSearch(
                 context: context, 
                 delegate: CustomSearchDelegate(
-                  newsList: _allDummyNews,
+                  newsList: allNews,
                   searchLabel: AppLocalizations.of(context).searchNews,
                 )
               );
@@ -294,13 +260,20 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
 
                 // Infinite News Feed List
-                filteredNews.isEmpty 
-                  ? SliverFillRemaining(
-                      child: Center(
-                        child: Text(AppLocalizations.of(context).noArticlesInCategory, style: const TextStyle(color: AppColors.textSecondary)),
-                      ),
-                    )
-                  : SliverPadding(
+                if (state is NewsLoading && filteredNews.isEmpty)
+                  const SliverFillRemaining(
+                    child: Center(
+                      child: CircularProgressIndicator(color: AppColors.primary),
+                    ),
+                  )
+                else if (filteredNews.isEmpty)
+                  SliverFillRemaining(
+                    child: Center(
+                      child: Text(AppLocalizations.of(context).noArticlesInCategory, style: const TextStyle(color: AppColors.textSecondary)),
+                    ),
+                  )
+                else
+                  SliverPadding(
                       padding: const EdgeInsets.symmetric(horizontal: 16.0),
                       sliver: SliverList.builder(
                         itemCount: filteredNews.length,
@@ -390,7 +363,9 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
     );
-  }
+    },
+  );
+}
 
   Widget _buildCategoryTab(BuildContext context, String title, bool isSelected, int index) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -778,14 +753,14 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 24),
           const Divider(),
           const SizedBox(height: 8),
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.link, color: AppColors.primary),
-              SizedBox(width: 8),
+              const Icon(Icons.link, color: AppColors.primary),
+              const SizedBox(width: 8),
               Text(
-                'పూర్తి వార్త చదవండి: www.varadhi.app',
-                style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary),
+                'పూర్తి వార్త చదవండి: ${AppConstants.apiBaseUrl.replaceAll('api/v1/', '')}articles/${article.id}',
+                style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary),
               ),
             ],
           ),

@@ -66,5 +66,9 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Varadhi needs your location to show local news from your area.</string>
+	<key>NSLocationAlwaysUsageDescription</key>
+	<string>Varadhi needs your location to show local news from your area.</string>
 </dict>
 </plist>

@@ -1,39 +1,9 @@
 import 'package:dio/dio.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import '../config/app_constants.dart';
 
 class ApiClient {
-  late final Dio dio;
+  final Dio dio;
 
-  ApiClient() {
-    dio = Dio(
-      BaseOptions(
-        baseUrl: AppConstants.apiBaseUrl,
-        connectTimeout: const Duration(milliseconds: AppConstants.connectionTimeout),
-        receiveTimeout: const Duration(milliseconds: AppConstants.receiveTimeout),
-        contentType: 'application/json',
-      ),
-    );
-
-    dio.interceptors.add(
-      InterceptorsWrapper(
-        onRequest: (options, handler) async {
-          // Check if token exists and inject it
-          final prefs = await SharedPreferences.getInstance();
-          final token = prefs.getString('access_token');
-          if (token != null && token.isNotEmpty) {
-            options.headers['Authorization'] = 'Bearer $token';
-          }
-          return handler.next(options); // continue
-        },
-        onError: (DioException e, handler) async {
-          // Handle token expiry and refresh logic here in the future
-          // For now, we just pass the error along.
-          return handler.next(e);
-        },
-      ),
-    );
-  }
+  ApiClient({required this.dio});
 
   // Generic GET request
   Future<Response> get(String path, {Map<String, dynamic>? queryParameters}) async {
