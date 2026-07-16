@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:varadhi/core/state/auth_cubit.dart';
+import 'package:varadhi/core/localization/app_localizations.dart';
 
 
 class SignUpScreen extends StatefulWidget {
@@ -54,6 +55,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
   @override
   Widget build(BuildContext context) {
     final orangeThemeColor = const Color(0xFFFF5A00);
+    final l10n = AppLocalizations.of(context);
 
     return Scaffold(
       appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0),
@@ -77,13 +79,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 const SizedBox(height: 24),
                 
                 // Prominent Call-to-Action Localization Headers
-                const Text(
-                  "కొత్త ఖాతాను సృష్టించండి",
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.black),
+                Text(
+                  l10n.signUpTitle,
+                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.black),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  "మీ ప్రాంతీయ వార్తల కోసం రిజిస్టర్ అవ్వండి\nవారధి వార్తా ప్రతినిధిగా మారండి!",
+                  l10n.signUpSubtitle,
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 14, height: 1.4, color: Colors.grey[600], fontWeight: FontWeight.w500),
                 ),
@@ -96,19 +98,19 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text("పూర్తి పేరు", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                        Text(l10n.fullNameLabel, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                         const SizedBox(height: 6),
                         TextFormField(
                           controller: _nameController,
-                          decoration: _inputDecoration(hint: "మీ పేరును నమోదు చేయండి", icon: Icons.person_outline),
+                          decoration: _inputDecoration(hint: l10n.nameHint, icon: Icons.person_outline),
                         ),
                         const SizedBox(height: 20),
-                        const Text("మొబైల్ సంఖ్య", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                        Text(l10n.mobileLabel, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                         const SizedBox(height: 6),
                         TextFormField(
                           controller: _phoneController,
                           keyboardType: TextInputType.phone,
-                          decoration: _inputDecoration(hint: "మీ మొబైల్ నంబర్ ఇక్కడ ఇవ్వండి", icon: Icons.phone_android_outlined),
+                          decoration: _inputDecoration(hint: l10n.mobileHint, icon: Icons.phone_android_outlined),
                         ),
 
                         const SizedBox(height: 32),
@@ -124,10 +126,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
                               if (_nameController.text.isNotEmpty && _phoneController.text.isNotEmpty) {
                                 setState(() => _showOtpScreen = true);
                               } else {
-                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please fill all fields')));
+                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.fillAllFieldsError)));
                               }
                             },
-                            child: const Text("ఓటిపి పంపండి", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                            child: Text(l10n.sendOtpBtn, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
                           ),
                         ),
                       ],
@@ -137,7 +139,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                   // VERIFICATION CODE MODE TREE (4-Digit numeric square inputs)
                   Column(
                     children: [
-                      Text("మేము పంపిన 4-అంకెల OTP కోడ్ను నమోదు చేయండి", style: TextStyle(color: Colors.grey[700], fontSize: 13)),
+                      Text(l10n.enterOtpLabel, style: TextStyle(color: Colors.grey[700], fontSize: 13)),
                       const SizedBox(height: 24),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -174,12 +176,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                           ),
                           onPressed: _verifyAndSubmitOtp,
-                          child: const Text("ధృవీకరించండి", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                          child: Text(l10n.verifyBtn, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
                         ),
                       ),
                       TextButton(
                         onPressed: () => setState(() => _showOtpScreen = false),
-                        child: Text("వెనక్కి వెళ్ళండి", style: TextStyle(color: orangeThemeColor)),
+                        child: Text(l10n.goBackBtn, style: TextStyle(color: orangeThemeColor)),
                       )
                     ],
                   )

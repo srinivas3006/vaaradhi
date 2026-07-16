@@ -84,9 +84,257 @@ Most list APIs use cursor-style pagination when the view returns `results`, `nex
 
 Language and location:
 
-Common language params are `lang` or `language`. Common location params are `state`, `district`, `city`, `subdistrict`, `village`, `latitude`, and `longitude`. Article/feed endpoints use these to rank or filter local content.
+Common language params are `lang` or `language`. Common location params are `state`, `district`, `city`, `subdistrict`, `village`, `latitude`, and `longitude`. Article/feed endpoints use these to rank or filter local content. Feed endpoints that support `scope` use `scope=main` by default for broad/ranked feeds and `scope=local` for strict local filtering with no fallback to unrelated regions.
 
-## 2. Frontend Screen to API Mapping
+## 2. Actual Backend Request Payloads
+
+These examples use the exact field names accepted by the current DRF serializers. Frontend and QA should prefer these over older client examples.
+
+### UGC Submit
+
+`POST /api/v1/ugc/submit/`
+
+Auth: user/reporter JWT required.
+
+```json
+{
+  "mobile": "9876543210",
+  "title": "Suryapet road repair update",
+  "description": "Local road repair work started near the market area.",
+  "category": "local",
+  "content_type": "video",
+  "media_url": "",
+  "thumbnail_url": "",
+  "location_lat": "17.141500",
+  "location_lon": "79.623600",
+  "village": "",
+  "subdistrict": "Suryapet",
+  "district": "Suryapet",
+  "state": "Telangana",
+  "country": "India"
+}
+```
+
+Required backend fields: `mobile`, `title`, `description`, `content_type`, `location_lat`, `location_lon`.
+
+Valid `content_type` values come from the backend `UserNewsSubmission.ContentType` choices. Use Swagger for the generated enum list.
+
+### UGC Media Upload
+
+`POST /api/v1/ugc/upload-media/`
+
+Auth: user/reporter JWT required.
+
+Multipart form-data:
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `submission_id` | Yes | UUID returned by UGC submit. |
+| `mobile` | Yes | Must match verified mobile. |
+| `media_type` | Yes | Backend media type enum. |
+| `file` | Yes | Binary image/video file. |
+
+### Admin Branded Media Upload
+
+`POST /api/v1/ugc/admin/submissions/{submission_id}/branded-media/`
+
+Auth: admin JWT required.
+
+Multipart form-data:
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `file` | Yes | Branded image/video file. |
+| `thumbnail` | No | Optional binary thumbnail. |
+| `notes` | No | Stored as admin notes when provided. |
+
+Public UGC feed returns `media_url`; it does not expose `original_media_url` or `branded_media_url` separately.
+
+### Admin Create Advertisement Area
+
+`POST /api/v1/ads/admin/areas/`
+
+Auth: admin JWT required.
+
+```json
+{
+  "name": "Suryapet Local Area",
+  "state": "Telangana",
+  "district": "Suryapet",
+  "city": "Suryapet",
+  "village": "",
+  "subdistrict": "",
+  "is_active": true,
+  "sort_order": 1
+}
+```
+
+### Admin Create Advertisement Pricing
+
+`POST /api/v1/ads/admin/pricing/`
+
+Auth: admin JWT required.
+
+```json
+{
+  "ad_type": "local",
+  "area": "08c5c4f8-7334-4135-a6c8-b16c12a7c4de",
+  "duration_days": 7,
+  "price": "1500.00",
+  "currency": "INR",
+  "is_active": true
+}
+```
+
+Important: admin pricing uses `area`, not `area_id`.
+
+### Admin Create Advertisement Banner
+
+`POST /api/v1/ads/admin/`
+
+Auth: admin JWT required.
+
+```json
+{
+  "title": "Suryapet banner",
+  "image_url": "https://cdn.varadhi.example.com/ads/suryapet-banner.jpg",
+  "destination_url": "https://wa.me/919876543210",
+  "ad_type": "banner",
+  "placement_zone": "feed",
+  "target_scope": "area",
+  "area_id": "08c5c4f8-7334-4135-a6c8-b16c12a7c4de",
+  "display_frequency": 1,
+  "is_active": true,
+  "start_date": "2026-06-28T09:00:00+05:30",
+  "end_date": "2026-07-05T09:00:00+05:30"
+}
+```
+
+Important: admin ad create uses `area_id` for area-targeted ads. `placement_zone` currently supports backend enum values such as `feed`, `article`, `splash`, and `search`; do not send undocumented values like `home_top`.
+
+### Public Advertisement Booking
+
+`POST /api/v1/ads/bookings/`
+
+Auth: not required.
+
+```json
+{
+  "advertiser_name": "Ravi",
+  "phone": "9876543210",
+  "business_name": "Ravi Mobiles",
+  "ad_type": "local",
+  "area_id": "08c5c4f8-7334-4135-a6c8-b16c12a7c4de",
+  "duration_days": 7,
+  "message": "Need banner ad in Suryapet"
+}
+```
+
+Local bookings require `area_id`. Main bookings do not require `area_id`.
+
+### Public Advertisement Event
+
+`POST /api/v1/ads/event/`
+
+Auth: not required.
+
+```json
+{
+  "ad_id": "2c85b3d0-ec89-4bf8-9874-08809c2fbb04",
+  "event_type": "impression"
+}
+```
+
+Valid `event_type` values: `impression`, `click`.
+
+### Admin Create Poster/Card
+
+`POST /api/v1/posters/admin/`
+
+Auth: admin JWT required.
+
+```json
+{
+  "title": "Daily Quote",
+  "category": "daily_quote",
+  "image_url": "https://cdn.varadhi.example.com/posters/daily-quote.jpg",
+  "thumbnail_url": "",
+  "language": "te",
+  "festival_name": "",
+  "event_date": null,
+  "is_active": true,
+  "sort_order": 1
+}
+```
+
+The admin may also upload an `image` file when using multipart form-data. Public `image_url` resolves to uploaded file URL first, then falls back to the text `image_url`.
+
+### Admin Add Poster/Card Image
+
+`POST /api/v1/posters/admin/{poster_id}/images/`
+
+Auth: admin JWT required.
+
+Multipart or JSON-compatible fields:
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `image` | No | Binary file upload. |
+| `image_url` | No | CDN/remote image URL. |
+| `caption` | No | Text caption. |
+| `sort_order` | No | Integer ordering. |
+| `is_active` | No | Boolean. |
+
+At least one of `image` or `image_url` should be provided for a usable card image.
+
+### Admin Notification Target Preview
+
+`POST /api/v1/notifications/admin/target-preview/`
+
+Auth: admin JWT required.
+
+```json
+{
+  "target_scope": "category_location",
+  "category_slug": "education",
+  "state": "Telangana",
+  "district": "Suryapet",
+  "city": "Suryapet",
+  "village": "",
+  "subdistrict": ""
+}
+```
+
+Valid targeting scopes: `all`, `location`, `category`, `category_location`.
+
+### Admin Send Notification
+
+`POST /api/v1/notifications/send/`
+
+Alternative admin route: `POST /admin/api/notifications/send/`
+
+Auth: admin JWT required.
+
+```json
+{
+  "title": "Education update",
+  "body": "New local education update is available.",
+  "image_url": "",
+  "notification_type": "local",
+  "deep_link": "varadhi://category/education",
+  "target_scope": "category_location",
+  "category_slug": "education",
+  "state": "Telangana",
+  "district": "Suryapet",
+  "city": "Suryapet",
+  "village": "",
+  "subdistrict": ""
+}
+```
+
+Important: notification create uses `body`, not `message`. There is no generic `data` request field in the current serializer.
+
+## 3. Frontend Screen to API Mapping
 
 | Frontend Screen | Purpose | APIs Used | Auth Required | Notes |
 | --- | --- | --- | --- | --- |
@@ -96,16 +344,18 @@ Common language params are `lang` or `language`. Common location params are `sta
 | Language Selection | Persist category/language preference | `PATCH /api/v1/users/me/preferences/`, feed params `lang` | Yes for stored preference | Guest can use `lang` query param. |
 | Home Shorts | Shorts-first home UI | `GET /api/v1/articles/shorts-feed/` | No | Cursor paginated. |
 | Main News | Personalized main feed | `GET /api/v1/articles/feed/` or `GET /api/v1/feed/` | No | Use `lang`, category and location params. |
-| Local News | Local ranking by place | `GET /api/v1/articles/feed/?state=&district=&subdistrict=&village=` | No | No separate local-news API needed. |
+| Local News | Strict local news by place | `GET /api/v1/feed/?scope=local&state=&district=&subdistrict=&village=` or `GET /api/v1/ugc/feed/?scope=local&state=&district=` | No | No separate local-news API needed. Empty local results should show app empty state. |
 | Article Detail | Full article view | `GET /api/v1/articles/{slug}/` | No | `is_bookmarked=false` for guests. |
 | Search | Article/news search | `GET /api/v1/search/?q=` | No | Search endpoint is throttled. |
 | Categories | Category selector | `GET /api/v1/categories/` | No | Public. |
-| Posters | Poster/cards list | `GET /api/v1/posters/` | No | `share_url` is always `null`. |
+| Posters / Info Cards | Poster/cards list, Jyothishyam, Panchangam, health, education, govt cards | `GET /api/v1/posters/?category=` | No | Supports `images[]` for swipe UI; `share_url` is always `null`. |
 | Poster Detail / Share | Share poster image | `GET /api/v1/posters/` | No | No poster detail API exists. Use list item data. |
 | Post News / UGC Submit | User news submission | `POST /api/v1/ugc/submit/` | Yes | Login required. |
 | UGC Media Upload | Upload UGC media | `POST /api/v1/ugc/upload-media/` | Yes | Multipart form data. |
 | Reporter Dashboard | Reporter stats | `GET /api/v1/ugc/reporter/dashboard/` | Yes | User-scoped. |
 | Reporter Submission List | Reporter submissions and statuses | `GET /api/v1/ugc/reporter/submissions/` | Yes | User-scoped cursor list. |
+| Rewards Wallet | User coin balance | `GET /api/v1/rewards/wallet/` | Yes | Coins earned from approved image/video UGC. |
+| Rewards Payouts | Manual payout workflow | `GET/POST /api/v1/rewards/payouts/` | Yes | Locks coins while payout is pending. |
 | Login | Authenticate user | `POST /api/v1/auth/login/` | No | Store access/refresh tokens. |
 | Register | Create account | `POST /api/v1/auth/register/` | No | Device fields required. |
 | OTP Verification | UGC mobile verification | `POST /api/v1/ugc/send-otp/`, `POST /api/v1/ugc/verify-otp/` | No | Used for UGC mobile verification flow. |
@@ -115,13 +365,13 @@ Common language params are `lang` or `language`. Common location params are `sta
 | Bookmarks | Save/read articles | `GET/POST /api/v1/bookmarks/`, `POST /toggle/`, `DELETE /{id}/` | Yes | Guest should show login prompt. |
 | Notifications | Inbox/read state | `GET /api/v1/notifications/inbox/`, unread count, mark read | Yes | User-specific data. |
 | Polls | Poll list/detail/vote | `GET /api/v1/polls/`, `GET /api/v1/polls/{id}/`, `POST /vote/` | Vote requires login | Read APIs public. |
-| Ads Display | Banner ads and tracking | `GET /api/v1/ads/`, `POST /api/v1/ads/event/` | No | Event endpoint is throttled. |
+| Ads Display | Global and location-matched ads | `GET /api/v1/ads/`, `POST /api/v1/ads/event/` | No | Global ads show everywhere; area ads need matching location/area. |
 | Ad Booking | Booking inquiry and WhatsApp handoff | `GET /ads/areas/`, `GET /ads/pricing/`, `POST /ads/bookings/` | No | Backend returns `whatsapp_url`. |
 | CMS Pages | Static policy/about pages | `GET /api/v1/cms/{slug}/` | No | Public active pages only. |
 | Quotes / Daily Cards | Random quote card | `GET /api/v1/quotes/random/` | No | Public. |
 | Admin / Moderator | Editorial, UGC moderation, analytics, system | `/admin/api/...`, selected `/api/v1/...` admin routes | Admin | Not for mobile consumer UI. |
 
-## 3. API Summary Table
+## 4. API Summary Table
 
 The table below lists every OpenAPI operation discovered in the current schema.
 
@@ -133,6 +383,11 @@ The table below lists every OpenAPI operation discovered in the current schema.
 | GET | `/admin/api/analytics/search/` | ADMIN / INTERNAL | Admin Analytics | days |
 | GET | `/admin/api/analytics/ugc/` | ADMIN / INTERNAL | Admin Analytics | - |
 | GET | `/admin/api/articles/` | ADMIN / INTERNAL | Admin Articles | author, created_at, status |
+| GET | `/admin/api/articles/blogs/` | ADMIN / INTERNAL | Admin Blogs | cursor, page_size |
+| POST | `/admin/api/articles/blogs/` | ADMIN / INTERNAL | Admin Blogs | - |
+| GET | `/admin/api/articles/blogs/{blog_id}/` | ADMIN / INTERNAL | Admin Blogs | blog_id |
+| PATCH | `/admin/api/articles/blogs/{blog_id}/` | ADMIN / INTERNAL | Admin Blogs | blog_id |
+| DELETE | `/admin/api/articles/blogs/{blog_id}/` | ADMIN / INTERNAL | Admin Blogs | blog_id |
 | GET | `/admin/api/articles/{article_id}/` | ADMIN / INTERNAL | Admin Articles | article_id |
 | PATCH | `/admin/api/articles/{article_id}/` | ADMIN / INTERNAL | Admin Articles | article_id |
 | POST | `/admin/api/articles/{article_id}/approve/` | ADMIN / INTERNAL | Admin Articles | article_id |
@@ -158,6 +413,7 @@ The table below lists every OpenAPI operation discovered in the current schema.
 | GET | `/admin/api/notifications/{notification_id}/` | ADMIN / INTERNAL | Admin Notifications | notification_id |
 | POST | `/admin/api/notifications/{notification_id}/retry-failed/` | ADMIN / INTERNAL | Admin Notifications | notification_id |
 | POST | `/admin/api/notifications/send/` | ADMIN / INTERNAL | Admin Notifications | - |
+| POST | `/admin/api/notifications/target-preview/` | ADMIN / INTERNAL | Admin Notifications | target_scope, location/category |
 | GET | `/admin/api/polls/` | ADMIN / INTERNAL | Admin Polls | is_active |
 | GET | `/admin/api/polls/{poll_id}/` | ADMIN / INTERNAL | Admin Polls | poll_id |
 | PATCH | `/admin/api/polls/{poll_id}/` | ADMIN / INTERNAL | Admin Polls | poll_id |
@@ -187,11 +443,20 @@ The table below lists every OpenAPI operation discovered in the current schema.
 | GET | `/admin/api/users/{user_id}/` | ADMIN / INTERNAL | Admin Users | user_id |
 | POST | `/admin/api/users/{user_id}/activate/` | ADMIN / INTERNAL | Admin Users | user_id |
 | POST | `/admin/api/users/{user_id}/deactivate/` | ADMIN / INTERNAL | Admin Users | user_id |
-| GET | `/api/v1/ads/` | PUBLIC | Ads | zone |
+| GET | `/api/v1/ads/` | PUBLIC | Ads | zone, placement_zone, scope, area_id, state, district, city, subdistrict, village |
 | GET | `/api/v1/ads/admin/` | ADMIN / INTERNAL | Ads | - |
 | POST | `/api/v1/ads/admin/` | ADMIN / INTERNAL | Ads | - |
+| GET | `/api/v1/ads/admin/{ad_id}/` | ADMIN / INTERNAL | Ads | ad_id |
 | PATCH | `/api/v1/ads/admin/{ad_id}/` | ADMIN / INTERNAL | Ads | ad_id |
 | DELETE | `/api/v1/ads/admin/{ad_id}/` | ADMIN / INTERNAL | Ads | ad_id |
+| GET | `/api/v1/ads/admin/areas/` | ADMIN / INTERNAL | Ads | - |
+| POST | `/api/v1/ads/admin/areas/` | ADMIN / INTERNAL | Ads | - |
+| PATCH | `/api/v1/ads/admin/areas/{area_id}/` | ADMIN / INTERNAL | Ads | area_id |
+| GET | `/api/v1/ads/admin/pricing/` | ADMIN / INTERNAL | Ads | - |
+| POST | `/api/v1/ads/admin/pricing/` | ADMIN / INTERNAL | Ads | - |
+| PATCH | `/api/v1/ads/admin/pricing/{pricing_id}/` | ADMIN / INTERNAL | Ads | pricing_id |
+| GET | `/api/v1/ads/admin/bookings/` | ADMIN / INTERNAL | Ads | status |
+| PATCH | `/api/v1/ads/admin/bookings/{booking_id}/` | ADMIN / INTERNAL | Ads | booking_id |
 | GET | `/api/v1/ads/areas/` | PUBLIC | Ads | - |
 | POST | `/api/v1/ads/bookings/` | PUBLIC | Ads | - |
 | POST | `/api/v1/ads/event/` | PUBLIC | Ads | - |
@@ -204,18 +469,18 @@ The table below lists every OpenAPI operation discovered in the current schema.
 | GET | `/api/v1/articles/editorial/queue/` | ADMIN / INTERNAL | Editorial | author, created_at, status |
 | GET | `/api/v1/articles/epapers/` | PUBLIC | E-Paper | lang |
 | GET | `/api/v1/articles/featured/` | PUBLIC | Feed & Articles | lang |
-| GET | `/api/v1/articles/feed/` | PUBLIC | Feed & Articles | breaking, category, city, cursor, district, lang, latitude, longitude, page_size, state, subdistrict, village |
+| GET | `/api/v1/articles/feed/` | PUBLIC | Feed & Articles | breaking, category, city, cursor, district, lang, latitude, longitude, page_size, scope, state, subdistrict, village |
 | GET | `/api/v1/articles/live/` | PUBLIC | Live News | - |
 | GET | `/api/v1/articles/recommendation-metrics/` | ADMIN / INTERNAL | api | - |
 | POST | `/api/v1/articles/recommendation/click/` | PUBLIC | Feed & Articles | - |
 | POST | `/api/v1/articles/recommendation/dwell/` | PUBLIC | Feed & Articles | - |
 | POST | `/api/v1/articles/recommendation/impression/` | PUBLIC | Feed & Articles | - |
 | GET | `/api/v1/articles/recommendations/` | PUBLIC | Feed & Articles | category, city, district, lang, limit, state, subdistrict, village |
-| GET | `/api/v1/articles/shorts-feed/` | PUBLIC | Videos | cursor, lang, page_size |
+| GET | `/api/v1/articles/shorts-feed/` | PUBLIC | Videos | cursor, lang, page_size, scope, state, district, city, subdistrict, village |
 | POST | `/api/v1/articles/tts/` | PUBLIC | TTS | - |
 | GET | `/api/v1/articles/tts/stats/` | ADMIN / INTERNAL | api | - |
 | GET | `/api/v1/articles/tts/status/{task_id}/` | PUBLIC | TTS | task_id |
-| GET | `/api/v1/articles/video-feed/` | PUBLIC | Videos | cursor, lang, page_size |
+| GET | `/api/v1/articles/video-feed/` | PUBLIC | Videos | cursor, lang, page_size, scope, state, district, city, subdistrict, village |
 | POST | `/api/v1/auth/login/` | PUBLIC | Auth | - |
 | POST | `/api/v1/auth/logout/` | PRIVATE | Auth | - |
 | GET | `/api/v1/auth/me/` | PRIVATE | Auth | - |
@@ -238,7 +503,7 @@ The table below lists every OpenAPI operation discovered in the current schema.
 | PATCH | `/api/v1/categories/admin/{slug}/` | ADMIN / INTERNAL | Categories | slug |
 | DELETE | `/api/v1/categories/admin/{slug}/` | ADMIN / INTERNAL | Categories | slug |
 | GET | `/api/v1/cms/{slug}/` | PUBLIC | CMS | slug |
-| GET | `/api/v1/feed/` | PUBLIC | Unified Feed | category, city, cursor, district, include, lang, language, page_size, state, subdistrict, village |
+| GET | `/api/v1/feed/` | PUBLIC | Unified Feed | category, city, cursor, district, include, lang, language, page_size, scope, state, subdistrict, village |
 | GET | `/api/v1/health/` | PUBLIC | System | - |
 | GET | `/api/v1/live/channel-info/` | ADMIN / INTERNAL | Live News | - |
 | GET | `/api/v1/notifications/` | PRIVATE | Notifications | - |
@@ -247,18 +512,44 @@ The table below lists every OpenAPI operation discovered in the current schema.
 | GET | `/api/v1/notifications/inbox/{user_notification_id}/` | PRIVATE | Notifications | user_notification_id |
 | POST | `/api/v1/notifications/inbox/{user_notification_id}/read/` | PRIVATE | Notifications | user_notification_id |
 | GET | `/api/v1/notifications/inbox/unread-count/` | PRIVATE | Notifications | - |
-| POST | `/api/v1/notifications/send/` | ADMIN / INTERNAL | Notifications | - |
+| POST | `/api/v1/notifications/send/` | ADMIN / INTERNAL | Notifications | target_scope, category/location |
+| POST | `/api/v1/notifications/admin/target-preview/` | ADMIN / INTERNAL | Notifications | target_scope, category/location |
 | GET | `/api/v1/polls/` | PUBLIC | Polls | - |
 | GET | `/api/v1/polls/{poll_id}/` | PUBLIC | Polls | poll_id |
 | POST | `/api/v1/polls/{poll_id}/vote/` | PRIVATE | Polls | poll_id |
 | POST | `/api/v1/polls/admin/` | ADMIN / INTERNAL | Polls | - |
 | GET | `/api/v1/posters/` | PUBLIC | Posters | category, cursor, lang, page_size |
+| GET | `/api/v1/posters/admin/` | ADMIN / INTERNAL | Posters Admin | category, cursor, page_size |
+| POST | `/api/v1/posters/admin/` | ADMIN / INTERNAL | Posters Admin | - |
+| GET | `/api/v1/posters/admin/{poster_id}/` | ADMIN / INTERNAL | Posters Admin | poster_id |
+| PATCH | `/api/v1/posters/admin/{poster_id}/` | ADMIN / INTERNAL | Posters Admin | poster_id |
+| DELETE | `/api/v1/posters/admin/{poster_id}/` | ADMIN / INTERNAL | Posters Admin | poster_id |
+| POST | `/api/v1/posters/admin/{poster_id}/images/` | ADMIN / INTERNAL | Posters Admin | poster_id |
+| PATCH | `/api/v1/posters/admin/{poster_id}/images/{image_id}/` | ADMIN / INTERNAL | Posters Admin | poster_id, image_id |
+| DELETE | `/api/v1/posters/admin/{poster_id}/images/{image_id}/` | ADMIN / INTERNAL | Posters Admin | poster_id, image_id |
 | GET | `/api/v1/quotes/random/` | PUBLIC | Quotes | - |
 | GET | `/api/v1/search/` | PUBLIC | Search | category, lang, q |
 | GET | `/api/v1/search/trending/` | PUBLIC | Search | days |
 | GET | `/api/v1/search/zero-results/` | PUBLIC | Search | days |
 | GET | `/api/v1/system/health/` | ADMIN / INTERNAL | System | - |
-| GET | `/api/v1/ugc/feed/` | PUBLIC | UGC | city, cursor, district, page_size, state, subdistrict, village |
+| GET | `/api/v1/rewards/wallet/` | PRIVATE | Rewards | - |
+| GET | `/api/v1/rewards/transactions/` | PRIVATE | Rewards | cursor, page_size |
+| GET | `/api/v1/rewards/payouts/` | PRIVATE | Rewards | cursor, page_size |
+| POST | `/api/v1/rewards/payouts/` | PRIVATE | Rewards | - |
+| GET | `/api/v1/rewards/payouts/{payout_id}/` | PRIVATE | Rewards | payout_id |
+| GET | `/api/v1/rewards/admin/dashboard/` | ADMIN / INTERNAL | Rewards Admin | - |
+| GET | `/api/v1/rewards/admin/wallets/` | ADMIN / INTERNAL | Rewards Admin | user, q, has_balance, cursor, page_size |
+| GET | `/api/v1/rewards/admin/wallets/{user_id}/` | ADMIN / INTERNAL | Rewards Admin | user_id |
+| POST | `/api/v1/rewards/admin/wallets/{user_id}/adjust/` | ADMIN / INTERNAL | Rewards Admin | user_id |
+| GET | `/api/v1/rewards/admin/transactions/` | ADMIN / INTERNAL | Rewards Admin | user_id, transaction_type, date_from, date_to, cursor, page_size |
+| GET | `/api/v1/rewards/admin/payouts/` | ADMIN / INTERNAL | Rewards Admin | status, payout_method, user_id, date_from, date_to, cursor, page_size |
+| GET | `/api/v1/rewards/admin/payouts/{payout_id}/` | ADMIN / INTERNAL | Rewards Admin | payout_id |
+| POST | `/api/v1/rewards/admin/payouts/{payout_id}/mark-paid/` | ADMIN / INTERNAL | Rewards Admin | payout_id |
+| POST | `/api/v1/rewards/admin/payouts/{payout_id}/reject/` | ADMIN / INTERNAL | Rewards Admin | payout_id |
+| GET | `/api/v1/rewards/admin/settings/` | ADMIN / INTERNAL | Rewards Admin | - |
+| PATCH | `/api/v1/rewards/admin/settings/` | ADMIN / INTERNAL | Rewards Admin | - |
+| POST | `/api/v1/ugc/admin/submissions/{submission_id}/branded-media/` | ADMIN / INTERNAL | UGC Admin | multipart file, optional thumbnail, notes |
+| GET | `/api/v1/ugc/feed/` | PUBLIC | UGC | city, cursor, district, page_size, scope, state, subdistrict, village |
 | GET | `/api/v1/ugc/moderation/queue/` | ADMIN / INTERNAL | UGC Admin | cursor, page_size |
 | POST | `/api/v1/ugc/report/` | PRIVATE | UGC | - |
 | GET | `/api/v1/ugc/reporter/dashboard/` | PRIVATE | UGC Reporter | - |
@@ -270,7 +561,7 @@ The table below lists every OpenAPI operation discovered in the current schema.
 | POST | `/api/v1/user/location/` | PRIVATE | Users | - |
 | PATCH | `/api/v1/users/me/preferences/` | PRIVATE | Users | - |
 
-## 4. Detailed Frontend API Contracts
+## 5. Detailed Frontend API Contracts
 
 ### 4.1 Auth / Accounts
 
@@ -752,11 +1043,14 @@ Access: PUBLIC.
 
 ```http
 GET /api/v1/articles/video-feed/?lang=te&page_size=20
+GET /api/v1/articles/video-feed/?scope=local&state=Telangana&district=Suryapet&lang=te&page_size=20
 ```
 
-Fields include: `id`, `title`, `youtube_video_id`, `youtube_url`, `thumbnail_url`, `description`, `channel_name`, `published_at`, `is_live`, `is_trending`, `is_breaking`, `is_short`, `video_priority`, `state`, `language`, `views_count`, `likes_count`, `concurrent_viewers`, `duration_seconds`, `created_at`, `updated_at`.
+Location note: video feed supports `scope=main` for broad/ranked video results and `scope=local` for strict local filtering when `NewsVideo` location fields are populated. Local scope accepts `state`, `district`, `city`, `subdistrict`, and `village`; legacy videos without deep location remain available in main scope and do not appear in strict local results.
 
-Contract warning: first-page live items may omit optional `NewsVideo` fields. If `is_live=true`, treat `duration_seconds`, `concurrent_viewers`, `likes_count`, `views_count`, `state`, `language`, `created_at`, and `updated_at` as optional.
+Fields include: `id`, `title`, `youtube_video_id`, `youtube_url`, `thumbnail_url`, `description`, `channel_name`, `published_at`, `is_live`, `is_trending`, `is_breaking`, `is_short`, `video_priority`, `state`, `district`, `city`, `subdistrict`, `village`, `location_tags`, `language`, `views_count`, `likes_count`, `concurrent_viewers`, `duration_seconds`, `created_at`, `updated_at`.
+
+Contract warning: first-page live items may omit optional `NewsVideo` fields. If `is_live=true`, treat `duration_seconds`, `concurrent_viewers`, `likes_count`, `views_count`, `state`, `district`, `city`, `subdistrict`, `village`, `location_tags`, `language`, `created_at`, and `updated_at` as optional.
 
 #### Shorts Feed
 
@@ -764,9 +1058,12 @@ Access: PUBLIC.
 
 ```http
 GET /api/v1/articles/shorts-feed/?lang=te&page_size=20
+GET /api/v1/articles/shorts-feed/?scope=local&state=Telangana&district=Suryapet&lang=te&page_size=20
 ```
 
-Fields from `ShortsVideoSerializer`: `id`, `title`, `thumbnail_url`, `youtube_video_id`, `youtube_url`, `is_live`, `is_breaking`, `is_trending`, `channel_name`, `video_priority`, `is_short`, `duration_seconds`.
+Location note: shorts feed uses the same strict local filtering as video feed. Use `scope=local` with APK location params for local shorts. Items without matching deep location fields are excluded from local scope.
+
+Fields from `ShortsVideoSerializer`: `id`, `title`, `thumbnail_url`, `youtube_video_id`, `youtube_url`, `is_live`, `is_breaking`, `is_trending`, `channel_name`, `video_priority`, `is_short`, `duration_seconds`, `state`, `district`, `city`, `subdistrict`, `village`, `location_tags`.
 
 #### Blogs, EPapers, TTS
 
@@ -776,6 +1073,37 @@ Fields from `ShortsVideoSerializer`: `id`, `title`, `thumbnail_url`, `youtube_vi
 | `GET /api/v1/articles/epapers/?lang=te` | PUBLIC | E-paper list with pre-signed `pdf_url`. |
 | `POST /api/v1/articles/tts/` | PUBLIC | Generate/fetch text-to-speech audio. |
 | `GET /api/v1/articles/tts/status/{task_id}/` | PUBLIC | Poll async TTS task status. |
+
+Admin blog workflow:
+
+```http
+GET /admin/api/articles/blogs/
+POST /admin/api/articles/blogs/
+GET /admin/api/articles/blogs/{blog_id}/
+PATCH /admin/api/articles/blogs/{blog_id}/
+DELETE /admin/api/articles/blogs/{blog_id}/
+```
+
+Access: ADMIN / INTERNAL. Delete is soft delete. Public mobile apps should continue to read blogs from `GET /api/v1/articles/blogs/`.
+
+Create/update payload:
+
+```json
+{
+  "title": "Short Blog",
+  "slug": "short-blog",
+  "content": "This is a short backend verified blog.",
+  "thumbnail_url": "",
+  "category": "7c7b120a-6b79-4926-972e-e08ba616ec9e",
+  "seo_title": "",
+  "seo_description": "",
+  "seo_tags": [],
+  "is_published": true,
+  "scheduled_at": null
+}
+```
+
+`content` is limited to short blog content by backend validation. `author` defaults to the authenticated admin user when omitted.
 
 TTS request:
 
@@ -1050,7 +1378,27 @@ Access: PUBLIC.
 GET /api/v1/ugc/feed/?state=Telangana&district=Hyderabad&page_size=20
 ```
 
+Use `scope=local` for Local News. Local scope uses the most specific supplied location and does not fall back to other regions:
+
+```http
+GET /api/v1/ugc/feed/?scope=local&state=Telangana&district=Suryapet&page_size=20
+```
+
 Response fields from `UGCFeedItemSerializer`: `id`, `type`, `title`, `description`, `thumbnail_url`, `media_url`, `media_type`, `district`, `state`, `village`, `subdistrict`, `created_at`, `priority_score`, `source`, `trust_level`, `trust_score`, `uploader`.
+
+#### UGC Admin Branded Media
+
+Access: ADMIN / INTERNAL.
+
+```http
+POST /api/v1/ugc/admin/submissions/{submission_id}/branded-media/
+```
+
+Request type: `multipart/form-data`.
+
+Fields: `file`, optional `thumbnail`, optional `notes`.
+
+Behavior: preserves the original user upload in admin-only fields, stores the uploaded branded media, and keeps public `media_url` pointing to the active display media.
 
 #### Reporter Dashboard
 
@@ -1121,7 +1469,109 @@ POST /admin/api/ugc/submissions/{submission_id}/flag/
 
 Access: ADMIN.
 
-### 4.8 Posters
+### 4.8 Rewards
+
+Rewards are private/user or admin-only. A user earns coins only when an admin approves an image/video UGC submission. Text-only UGC does not earn coins. Duplicate approval cannot create duplicate coins because the ledger uses `reward:ugc_approved_media:{submission_id}` as the idempotency key.
+
+#### User Rewards APIs
+
+```http
+GET /api/v1/rewards/wallet/
+GET /api/v1/rewards/transactions/?page_size=20
+GET /api/v1/rewards/payouts/?page_size=20
+POST /api/v1/rewards/payouts/
+GET /api/v1/rewards/payouts/{payout_id}/
+```
+
+Access: PRIVATE.
+
+Wallet response fields from `RewardWalletSummarySerializer`: `available_coins`, `locked_coins`, `redeemed_coins`, `lifetime_earned_coins`, `coin_value_rupees`, `available_value_rupees`, `minimum_withdrawal_coins`.
+
+Payout create payload:
+
+```json
+{
+  "coins_requested": 1,
+  "payout_method": "PHONEPE",
+  "payout_mobile": "9876543210",
+  "payout_upi_id": "user@upi",
+  "user_notes": "Please send to PhonePe"
+}
+```
+
+Payout response fields from `RewardPayoutRequestSerializer`: `id`, `coins_requested`, `coin_value_rupees`, `amount_rupees`, `payout_method`, `payout_mobile`, `payout_upi_id`, `payout_account_name`, `status`, `user_notes`, `payment_reference`, `requested_at`, `approved_at`, `paid_at`, `rejected_at`, `created_at`, `updated_at`.
+
+Transaction fields from `RewardTransactionSerializer`: `id`, `transaction_type`, `coins`, `value_rupees`, `status`, `source_app`, `source_model`, `source_object_id`, `metadata`, `created_at`.
+
+#### Admin Rewards APIs
+
+```http
+GET /api/v1/rewards/admin/dashboard/
+GET /api/v1/rewards/admin/wallets/
+GET /api/v1/rewards/admin/wallets/{user_id}/
+POST /api/v1/rewards/admin/wallets/{user_id}/adjust/
+GET /api/v1/rewards/admin/transactions/
+GET /api/v1/rewards/admin/payouts/
+GET /api/v1/rewards/admin/payouts/{payout_id}/
+POST /api/v1/rewards/admin/payouts/{payout_id}/mark-paid/
+POST /api/v1/rewards/admin/payouts/{payout_id}/reject/
+GET /api/v1/rewards/admin/settings/
+PATCH /api/v1/rewards/admin/settings/
+```
+
+Access: ADMIN.
+
+Admin adjustment payload:
+
+```json
+{
+  "coins": 1,
+  "reason": "Manual correction for approved story"
+}
+```
+
+Mark paid payload:
+
+```json
+{
+  "payment_reference": "PHONEPE-TXN-12345",
+  "admin_notes": "Paid manually via PhonePe"
+}
+```
+
+Reject payload:
+
+```json
+{
+  "admin_notes": "Invalid UPI ID"
+}
+```
+
+Reward settings payload:
+
+```json
+{
+  "coin_value_rupees": "5.00",
+  "coins_per_approved_media_submission": 1,
+  "minimum_withdrawal_coins": 1,
+  "is_active": true
+}
+```
+
+Workflow:
+
+1. User uploads UGC image/video.
+2. Admin approves UGC.
+3. Backend awards `+1` coin using immutable ledger transaction `EARN_APPROVED_UGC_MEDIA`.
+4. User checks wallet.
+5. User requests payout.
+6. Coins move `available -> locked` using `WITHDRAWAL_HOLD`.
+7. Client/admin pays manually through PhonePe/UPI/mobile outside the backend.
+8. Admin marks payout paid with `payment_reference`.
+9. Coins move `locked -> redeemed` using `WITHDRAWAL_PAID`.
+10. Duplicate approval does not duplicate coins.
+
+### 4.9 Posters
 
 Access: PUBLIC.
 
@@ -1131,9 +1581,13 @@ GET /api/v1/posters/?category=good_morning&lang=te&page_size=20
 
 Query params: `category`, `lang`, `cursor`, `page_size`.
 
-Response fields from `PosterSerializer`: `id`, `title`, `category`, `image_url`, `thumbnail_url`, `language`, `festival_name`, `event_date`, `share_url`, `created_at`.
+Response fields from `PosterSerializer`: `id`, `title`, `category`, `image_url`, `thumbnail_url`, `images`, `language`, `festival_name`, `event_date`, `share_url`, `created_at`.
 
-Important: `share_url` is always `null`. `image_url` returns uploaded image file URL when present; otherwise it falls back to stored `image_url`.
+Important: `share_url` is always `null`. `image_url` returns uploaded image file URL when present; otherwise it falls back to stored `image_url`. `images` is for swipe UI. Existing single-image posters still return one primary image item in `images`.
+
+Info/card categories:
+
+`good_morning`, `devotional`, `love`, `motivational`, `festival`, `special_day`, `jyothishyam`, `panchangam`, `daily_quote`, `health_tip`, `education`, `government_update`.
 
 Example:
 
@@ -1146,6 +1600,14 @@ Example:
       "category": "good_morning",
       "image_url": "https://cdn.varadhi.example.com/posters/good-morning.jpg",
       "thumbnail_url": "",
+      "images": [
+        {
+          "id": "2cd0f967-c7fc-4b68-8a95-bd595ac3a1ab",
+          "image_url": "https://cdn.varadhi.example.com/posters/good-morning.jpg",
+          "caption": "",
+          "sort_order": 0
+        }
+      ],
       "language": "te",
       "festival_name": "",
       "event_date": null,
@@ -1162,6 +1624,21 @@ Example:
 }
 ```
 
+Admin card APIs:
+
+```http
+GET /api/v1/posters/admin/
+POST /api/v1/posters/admin/
+GET /api/v1/posters/admin/{poster_id}/
+PATCH /api/v1/posters/admin/{poster_id}/
+DELETE /api/v1/posters/admin/{poster_id}/
+POST /api/v1/posters/admin/{poster_id}/images/
+PATCH /api/v1/posters/admin/{poster_id}/images/{image_id}/
+DELETE /api/v1/posters/admin/{poster_id}/images/{image_id}/
+```
+
+Access: ADMIN. Use these for Jyothishyam, Panchangam, daily quote cards, health tips, education cards, and government update cards.
+
 ### 4.9 Ads
 
 #### Active Ads
@@ -1169,10 +1646,14 @@ Example:
 Access: PUBLIC.
 
 ```http
-GET /api/v1/ads/?zone=home_top
+GET /api/v1/ads/?placement_zone=feed&state=Telangana&district=Suryapet
 ```
 
-Fields: `id`, `image_url`, `destination_url`, `ad_type`, `placement_zone`, `display_frequency`, `ctr`.
+Query params: `zone` legacy alias, `placement_zone`, `scope`, `area_id`, `state`, `district`, `city`, `subdistrict`, `village`.
+
+Behavior: global ads show everywhere. Area ads show only when `area_id` or location params match the ad area. If no location is supplied, only global ads are returned.
+
+Fields: `id`, `image_url`, `destination_url`, `ad_type`, `placement_zone`, `target_scope`, `area`, `display_frequency`, `ctr`.
 
 #### Ad Event
 
@@ -1260,11 +1741,22 @@ Admin ad APIs:
 ```http
 GET /api/v1/ads/admin/
 POST /api/v1/ads/admin/
+GET /api/v1/ads/admin/{ad_id}/
 PATCH /api/v1/ads/admin/{ad_id}/
 DELETE /api/v1/ads/admin/{ad_id}/
+GET /api/v1/ads/admin/areas/
+POST /api/v1/ads/admin/areas/
+PATCH /api/v1/ads/admin/areas/{area_id}/
+GET /api/v1/ads/admin/pricing/
+POST /api/v1/ads/admin/pricing/
+PATCH /api/v1/ads/admin/pricing/{pricing_id}/
+GET /api/v1/ads/admin/bookings/
+PATCH /api/v1/ads/admin/bookings/{booking_id}/
 ```
 
 Access: ADMIN.
+
+Ad create/update supports `target_scope=global|area` and `area_id` for area ads. Existing ads without targeting remain global.
 
 ### 4.10 Notifications
 
@@ -1283,15 +1775,53 @@ Admin/legacy notification APIs:
 
 ```http
 POST /api/v1/notifications/send/
+POST /api/v1/notifications/admin/target-preview/
 GET /api/v1/notifications/
 GET /api/v1/notifications/{notification_id}/
 GET /admin/api/notifications/
 POST /admin/api/notifications/send/
+POST /admin/api/notifications/target-preview/
 GET /admin/api/notifications/{notification_id}/
 POST /admin/api/notifications/{notification_id}/retry-failed/
 ```
 
 Access: ADMIN.
+
+Location/category targeting payload:
+
+```json
+{
+  "title": "Suryapet Alert",
+  "body": "Local update",
+  "notification_type": "local",
+  "target_scope": "location",
+  "state": "Telangana",
+  "district": "Suryapet",
+  "category_slug": ""
+}
+```
+
+`target_scope`: `all`, `location`, `category`, `category_location`.
+
+Preview:
+
+```http
+POST /api/v1/notifications/admin/target-preview/
+```
+
+Response:
+
+```json
+{
+  "data": {
+    "target_count": 10
+  },
+  "meta": {},
+  "errors": null
+}
+```
+
+Category targeting uses existing user category preference weights when available. The selected category and location are stored in `target_data`.
 
 ### 4.11 Polls
 
@@ -1429,7 +1959,7 @@ GET /admin/api/analytics/search/
 GET /admin/api/analytics/notifications/
 ```
 
-## 5. Common Field Contracts
+## 6. Common Field Contracts
 
 ### Article Feed Item
 
@@ -1486,7 +2016,7 @@ GET /admin/api/analytics/notifications/
 | `429` | Throttled | Back off and show retry message. |
 | `500` | Server error | Show generic retry UI. |
 
-## 6. Frontend Implementation Flow
+## 7. Frontend Implementation Flow
 
 ### App Start Flow
 
@@ -1524,10 +2054,10 @@ Recommended calls:
 
 ### Local News Flow
 
-Use article feed with location params:
+Use local scope with location params. `scope=local` is strict and returns an empty list when no matching local content exists.
 
 ```text
-GET /api/v1/articles/feed/?state=Telangana&district=Hyderabad&subdistrict=Serilingampally&village=Madhapur&lang=te
+GET /api/v1/feed/?scope=local&state=Telangana&district=Suryapet&subdistrict=&village=&lang=te
 ```
 
 ### Article Detail Flow
@@ -1566,7 +2096,7 @@ After login:
 2. `GET /api/v1/notifications/inbox/`.
 3. `POST /api/v1/notifications/inbox/{user_notification_id}/read/`.
 
-## 7. Contract Warnings and Integration Notes
+## 8. Contract Warnings and Integration Notes
 
 1. Runtime error shape uses an object, not an array: `errors.code`, `errors.message`, `errors.details`.
 2. `share_url` is intentionally `null` for articles and posters because VARADHI is APK-first and has no public website/deep-link contract yet.
@@ -1576,7 +2106,7 @@ After login:
 6. `GET /api/v1/health/` is public and lightweight. `GET /api/v1/system/health/` and `/admin/api/system/*` are admin/internal.
 7. `/metrics/` is not part of `/api/v1`; it exists only when metrics are enabled and must not be consumed by the mobile app.
 
-## 8. Documentation Generation Summary
+## 9. Documentation Generation Summary
 
 Files created:
 

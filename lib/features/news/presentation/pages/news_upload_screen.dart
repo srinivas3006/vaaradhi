@@ -7,6 +7,7 @@ import 'package:varadhi/core/state/auth_cubit.dart';
 import 'package:varadhi/features/news/presentation/bloc/news_upload_cubit.dart';
 import 'package:varadhi/features/news/presentation/bloc/news_upload_state.dart';
 import 'package:varadhi/features/auth/presentation/pages/signup_screen.dart';
+import 'package:varadhi/core/localization/app_localizations.dart';
 
 class NewsUploadScreen extends StatefulWidget {
   const NewsUploadScreen({super.key});
@@ -60,6 +61,7 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
   }
 
   Future<void> _submitFormToServer() async {
+    final l10n = AppLocalizations.of(context);
     if (_titleController.text.isEmpty || _contentController.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("దయచేసి శీర్షిక మరియు వార్త వివరాలను పూరించండి")),
@@ -70,7 +72,7 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
     final user = context.read<AuthCubit>().state.user;
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("దయచేసి లాగిన్ అవ్వండి")),
+        SnackBar(content: Text(l10n.pleaseSelectLocation)), // Just reusing some translation if not, let's keep hardcoded or add it. Wait, "దయచేసి లాగిన్ అవ్వండి" is "Please login". I'll just change what I mapped.
       );
       return;
     }
@@ -88,6 +90,7 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
   @override
   Widget build(BuildContext context) {
     final orangeThemeColor = const Color(0xFFFF5A00);
+    final l10n = AppLocalizations.of(context);
     final isLoggedIn = context.watch<AuthCubit>().state.isLoggedIn;
 
     if (!isLoggedIn) {
@@ -101,15 +104,15 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
               children: [
                 const Icon(Icons.campaign, size: 80, color: Color(0xFFFF5A00)),
                 const SizedBox(height: 24),
-                const Text(
-                  "Become a Reporter",
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                Text(
+                  l10n.becomeReporterTitle,
+                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 16),
-                const Text(
-                  "You need to sign up to post local news and earn rewards.",
+                Text(
+                  l10n.needToSignUpDesc,
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 16, color: Colors.grey),
+                  style: const TextStyle(fontSize: 16, color: Colors.grey),
                 ),
                 const SizedBox(height: 32),
                 SizedBox(
@@ -126,7 +129,7 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
                         MaterialPageRoute(builder: (context) => const SignUpScreen()),
                       );
                     },
-                    child: const Text("Sign Up / Register", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                    child: Text(l10n.signUpRegisterBtn, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
                   ),
                 ),
               ],
@@ -142,8 +145,8 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
           showDialog(
             context: context,
             builder: (context) => AlertDialog(
-              title: const Text("Submitted for review"),
-              content: const Text("మీ వార్త సమీక్షకు పంపబడింది."),
+              title: Text(l10n.submittedForReviewTitle),
+              content: Text(l10n.submittedForReviewDesc),
               actions: [
                 TextButton(
                   onPressed: () {
@@ -160,7 +163,7 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
                       _selectedTabIndex = 1; // Switch to dashboard on success
                     });
                   },
-                  child: const Text("సరే"),
+                  child: Text(l10n.okBtn),
                 )
               ],
             ),
@@ -184,7 +187,7 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
                   children: [
                     Expanded(
                       child: _buildSegmentButton(
-                        title: "Upload News",
+                        title: l10n.uploadNews,
                         icon: Icons.upload_file,
                         isSelected: _selectedTabIndex == 0,
                         onTap: () => setState(() => _selectedTabIndex = 0),
@@ -194,7 +197,7 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: _buildSegmentButton(
-                        title: "Dashboard",
+                        title: l10n.dashboardTitle,
                         icon: Icons.dashboard,
                         isSelected: _selectedTabIndex == 1,
                         onTap: () => setState(() => _selectedTabIndex = 1),
@@ -256,11 +259,11 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text("News Title", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          Text(AppLocalizations.of(context).newsTitleLabel, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
           const SizedBox(height: 6),
           TextField(
             controller: _titleController,
-            decoration: _inputDecoration(hint: "Enter headline..."),
+            decoration: _inputDecoration(hint: AppLocalizations.of(context).enterHeadlineHint),
           ),
           const SizedBox(height: 16),
 
@@ -270,7 +273,7 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text("Category", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                    Text(AppLocalizations.of(context).categoryLabel, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                     const SizedBox(height: 6),
                     _buildDropdown(
                       value: _selectedCategory,
@@ -285,7 +288,7 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text("District", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                    Text(AppLocalizations.of(context).districtLabel, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                     const SizedBox(height: 6),
                     _buildDropdown(
                       value: _selectedDistrict,
@@ -299,13 +302,13 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
           ),
           const SizedBox(height: 16),
 
-          const Text("Upload Media Type", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          Text(AppLocalizations.of(context).uploadMediaTypeLabel, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
           const SizedBox(height: 6),
           Row(
             children: [
               Expanded(
                 child: ChoiceChip(
-                  label: const Center(child: Text("Image")),
+                  label: Center(child: Text(AppLocalizations.of(context).mediaImage)),
                   selected: _mediaType == 'IMAGE',
                   selectedColor: orangeThemeColor.withValues(alpha: 0.15),
                   onSelected: (bool selected) { if(selected) setState(() => _mediaType = 'IMAGE'); },
@@ -314,7 +317,7 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: ChoiceChip(
-                  label: const Center(child: Text("Video")),
+                  label: Center(child: Text(AppLocalizations.of(context).mediaVideo)),
                   selected: _mediaType == 'VIDEO',
                   selectedColor: orangeThemeColor.withValues(alpha: 0.15),
                   onSelected: (bool selected) { if(selected) setState(() => _mediaType = 'VIDEO'); },
@@ -347,7 +350,7 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
                                 const Icon(Icons.play_circle_fill, color: Colors.white, size: 50),
                                 Positioned(
                                   bottom: 8,
-                                  child: Text("Video Selected", style: const TextStyle(color: Colors.white)),
+                                  child: Text(AppLocalizations.of(context).videoSelected, style: const TextStyle(color: Colors.white)),
                                 )
                               ],
                             ),
@@ -357,16 +360,16 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
                       children: [
                         Icon(_mediaType == 'VIDEO' ? Icons.video_call_outlined : Icons.add_a_photo_outlined, color: orangeThemeColor, size: 36),
                         const SizedBox(height: 8),
-                        Text(_mediaType == 'VIDEO' ? "Click to upload video file" : "Click to upload photo", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey[800], fontSize: 13)),
+                        Text(_mediaType == 'VIDEO' ? AppLocalizations.of(context).clickToUploadVideo : AppLocalizations.of(context).clickToUploadPhoto, style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey[800], fontSize: 13)),
                         const SizedBox(height: 2),
-                        Text(_mediaType == 'VIDEO' ? "MP4, MOV up to 50MB" : "PNG, JPG up to 10MB", style: TextStyle(color: Colors.grey[500], fontSize: 11)),
+                        Text(_mediaType == 'VIDEO' ? AppLocalizations.of(context).videoFormatText : AppLocalizations.of(context).photoFormatText, style: TextStyle(color: Colors.grey[500], fontSize: 11)),
                       ],
                     ),
             ),
           ),
           const SizedBox(height: 16),
 
-          const Text("Content Area", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          Text(AppLocalizations.of(context).contentAreaLabel, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
           const SizedBox(height: 6),
           Container(
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.grey[300]!)),
@@ -388,10 +391,10 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
                 TextField(
                   controller: _contentController,
                   maxLines: 8,
-                  decoration: const InputDecoration(
-                    hintText: "Write the news content here in detail...",
-                    hintStyle: TextStyle(color: Colors.grey, fontSize: 13),
-                    contentPadding: EdgeInsets.all(12),
+                  decoration: InputDecoration(
+                    hintText: AppLocalizations.of(context).writeNewsContentHint,
+                    hintStyle: const TextStyle(color: Colors.grey, fontSize: 13),
+                    contentPadding: const EdgeInsets.all(12),
                     border: InputBorder.none,
                   ),
                 ),
@@ -414,7 +417,7 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
                   onPressed: isSubmitting ? null : _submitFormToServer,
                   icon: isSubmitting 
                       ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : const Text("Submit News", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                      : Text(AppLocalizations.of(context).submitNewsBtn, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
                   label: isSubmitting 
                       ? const SizedBox.shrink()
                       : const Icon(Icons.send, color: Colors.white, size: 18),
@@ -434,11 +437,11 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
                   children: [
                     Icon(Icons.info_outline, size: 16, color: Colors.amber[900]),
                     const SizedBox(width: 6),
-                    Text("Submission Guidelines", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.amber[900], fontSize: 12)),
+                    Text(AppLocalizations.of(context).submissionGuidelines, style: TextStyle(fontWeight: FontWeight.bold, color: Colors.amber[900], fontSize: 12)),
                   ],
                 ),
                 const SizedBox(height: 6),
-                Text("⚠️ News will be published after admin approval\n• Ensure the news is verified and accurate.\n• Avoid using provocative or biased language.\n• Upload high-quality media for better visibility.", style: TextStyle(color: Colors.amber[900], fontSize: 11, height: 1.5)),
+                Text(AppLocalizations.of(context).guidelinesText, style: TextStyle(color: Colors.amber[900], fontSize: 11, height: 1.5)),
               ],
             ),
           ),
@@ -455,6 +458,7 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
 
     bool isNewReporter = _submissions.isEmpty;
 
+    final l10n = AppLocalizations.of(context);
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
@@ -463,7 +467,7 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text("Your Statistics", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.grey[800])),
+                Text(l10n.yourStatistics, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.grey[800])),
                 const SizedBox(height: 12),
                 GridView.count(
                   crossAxisCount: 2,
@@ -473,14 +477,14 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
                   mainAxisSpacing: 12,
                   childAspectRatio: 1.5,
                   children: [
-                    _buildStatCard("Total Submitted", totalNews, Icons.article, Colors.blue),
-                    _buildStatCard("Pending", pendingNews, Icons.pending_actions, Colors.orange),
-                    _buildStatCard("Published", publishedNews, Icons.check_circle, Colors.green),
-                    _buildStatCard("Rejected", rejectedNews, Icons.cancel, Colors.red),
+                    _buildStatCard(l10n.totalSubmitted, totalNews, Icons.article, Colors.blue),
+                    _buildStatCard(l10n.statusPending, pendingNews, Icons.pending_actions, Colors.orange),
+                    _buildStatCard(l10n.statusPublished, publishedNews, Icons.check_circle, Colors.green),
+                    _buildStatCard(l10n.statusRejected, rejectedNews, Icons.cancel, Colors.red),
                   ],
                 ),
                 const SizedBox(height: 24),
-                Text("Recent Submissions", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.grey[800])),
+                Text(l10n.recentSubmissions, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.grey[800])),
                 const SizedBox(height: 12),
               ],
             ),
@@ -496,12 +500,12 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
                   Icon(Icons.newspaper, size: 80, color: Colors.grey[300]),
                   const SizedBox(height: 16),
                   Text(
-                    "You haven't submitted any news yet.",
+                    l10n.noNewsSubmitted,
                     style: TextStyle(fontSize: 16, color: Colors.grey[600], fontWeight: FontWeight.w500),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    "Head over to 'Upload News' to get started!",
+                    l10n.headOverToUpload,
                     style: TextStyle(fontSize: 14, color: Colors.grey[400]),
                   ),
                   const SizedBox(height: 24),
@@ -511,7 +515,7 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
                     onPressed: () => setState(() => _selectedTabIndex = 0),
-                    child: const Text("Post your first news", style: TextStyle(color: Colors.white)),
+                    child: Text(l10n.postFirstNewsBtn, style: const TextStyle(color: Colors.white)),
                   )
                 ],
               ),

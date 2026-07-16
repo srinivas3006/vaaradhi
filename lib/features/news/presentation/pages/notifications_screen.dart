@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:varadhi/core/theme/app_theme.dart';
 import 'package:varadhi/core/state/notification_cubit.dart';
+import 'package:varadhi/core/localization/app_localizations.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -74,15 +75,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    final l10n = AppLocalizations.of(context);
+
     return Scaffold(
       backgroundColor: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
       appBar: AppBar(
-        title: const Text('Notifications'),
+        title: Text(l10n.notificationsTitle),
         actions: [
           TextButton(
             onPressed: _markAllRead,
             child: Text(
-              'Mark all read',
+              l10n.markAllRead,
               style: TextStyle(color: isDark ? AppColors.textSecondary : AppColors.textPrimary),
             ),
           ),
@@ -108,6 +111,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Widget _buildEmptyState(BuildContext context, bool isDark) {
+    final l10n = AppLocalizations.of(context);
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -115,16 +119,16 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           Icon(Icons.notifications_off_outlined, size: 80, color: AppColors.textSecondary.withValues(alpha: 0.5)),
           const SizedBox(height: 16),
           Text(
-            'No new notifications',
+            l10n.noNewNotifications,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
               color: isDark ? AppColors.textDark : AppColors.textPrimary,
               fontWeight: FontWeight.bold,
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'You are all caught up!',
-            style: TextStyle(color: AppColors.textSecondary),
+          Text(
+            l10n.allCaughtUp,
+            style: const TextStyle(color: AppColors.textSecondary),
           ),
         ],
       ),

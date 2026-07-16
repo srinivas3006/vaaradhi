@@ -57,7 +57,7 @@ class VaradhiApp extends StatelessWidget {
           create: (context) => PreferencesCubit(),
         ),
         BlocProvider<LocationCubit>(
-          create: (context) => LocationCubit(),
+          create: (context) => LocationCubit(locationRepository: sl()),
         ),
         BlocProvider<EpaperCubit>(
           create: (context) => EpaperCubit(repository: sl()),

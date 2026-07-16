@@ -9,22 +9,23 @@ class HelpSupportScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    final l10n = AppLocalizations.of(context);
     final dummyFaqs = [
       {
-        'q': 'How can I change my news preferences?',
-        'a': 'Go to Profile -> Edit Preferences, and select the categories you are interested in.',
+        'q': l10n.faq1Q,
+        'a': l10n.faq1A,
       },
       {
-        'q': 'Can I save articles for offline reading?',
-        'a': 'Yes, tap the bookmark icon on any article to save it to your Saved list.',
+        'q': l10n.faq2Q,
+        'a': l10n.faq2A,
       },
       {
-        'q': 'How do I change the app language?',
-        'a': 'Go to Profile -> Language Option, and select Telugu, English, or Hindi.',
+        'q': l10n.faq3Q,
+        'a': l10n.faq3A,
       },
       {
-        'q': 'How to report an issue with an article?',
-        'a': 'You can use the Share button to send us a report, or email us at support@varadhiapp.com.',
+        'q': l10n.faq4Q,
+        'a': l10n.faq4A,
       },
     ];
 
@@ -40,7 +41,7 @@ class HelpSupportScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Frequently Asked Questions',
+                l10n.faqTitle,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: isDark ? AppColors.textDark : AppColors.textPrimary,
@@ -73,7 +74,7 @@ class HelpSupportScreen extends StatelessWidget {
                   )),
               const SizedBox(height: 32),
               Text(
-                'Contact Us',
+                l10n.contactUs,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: isDark ? AppColors.textDark : AppColors.textPrimary,

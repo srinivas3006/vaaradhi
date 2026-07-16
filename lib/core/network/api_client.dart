@@ -27,8 +27,44 @@ class ApiClient {
           return handler.next(options); // continue
         },
         onError: (DioException e, handler) async {
-          // Handle token expiry and refresh logic here in the future
-          // For now, we just pass the error along.
+          if (e.response?.statusCode == 401) {
+            final prefs = await SharedPreferences.getInstance();
+            final refreshToken = prefs.getString('refresh_token');
+            final deviceId = prefs.getString('device_id') ?? 'unknown';
+
+            if (refreshToken != null && refreshToken.isNotEmpty) {
+              try {
+                // Use a new Dio instance to avoid interceptor loop
+                final refreshDio = Dio(BaseOptions(baseUrl: AppConstants.apiBaseUrl));
+                final refreshResponse = await refreshDio.post(
+                  '/auth/token/refresh/',
+                  data: {
+                    'refresh': refreshToken,
+                    'device_id': deviceId,
+                  },
+                );
+
+                if (refreshResponse.statusCode == 200) {
+                  final data = refreshResponse.data['data'];
+                  final newAccessToken = data['access'];
+                  final newRefreshToken = data['refresh'];
+
+                  await prefs.setString('access_token', newAccessToken);
+                  await prefs.setString('refresh_token', newRefreshToken);
+
+                  // Update header and retry the original request
+                  e.requestOptions.headers['Authorization'] = 'Bearer $newAccessToken';
+                  final retryResponse = await dio.fetch(e.requestOptions);
+                  return handler.resolve(retryResponse);
+                }
+              } catch (refreshError) {
+                // If refresh fails, clear tokens
+                await prefs.remove('access_token');
+                await prefs.remove('refresh_token');
+                return handler.next(e);
+              }
+            }
+          }
           return handler.next(e);
         },
       ),

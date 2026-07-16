@@ -51,20 +51,12 @@ class AuthCubit extends Cubit<AuthState> {
   Future<void> login(String email, String password) async {
     emit(state.copyWith(isLoading: true, clearError: true));
     try {
-      // Mocking login for testing
-      await Future.delayed(const Duration(milliseconds: 500));
-      final mockUser = User(
-        id: 'mock_123',
-        fullName: 'Test User',
-        email: email,
-        mobile: '1234567890',
-        preferredLanguage: 'te',
-        theme: 'system',
-        fontSize: 16,
-        isContributor: false,
-        isAdmin: false,
-      );
-      emit(state.copyWith(user: mockUser, isLoading: false));
+      final response = await authRepository.login(email, password);
+      if (response.data != null) {
+        emit(state.copyWith(user: response.data, isLoading: false));
+      } else {
+        emit(state.copyWith(error: 'Login failed: No user data returned', isLoading: false));
+      }
     } catch (e) {
       emit(state.copyWith(error: e.toString(), isLoading: false));
     }
@@ -73,20 +65,12 @@ class AuthCubit extends Cubit<AuthState> {
   Future<void> register(String email, String password, String fullName, String phone) async {
     emit(state.copyWith(isLoading: true, clearError: true));
     try {
-      // Mocking registration for testing
-      await Future.delayed(const Duration(milliseconds: 500));
-      final mockUser = User(
-        id: 'mock_123',
-        fullName: fullName,
-        email: email,
-        mobile: phone,
-        preferredLanguage: 'te',
-        theme: 'system',
-        fontSize: 16,
-        isContributor: false,
-        isAdmin: false,
-      );
-      emit(state.copyWith(user: mockUser, isLoading: false));
+      final response = await authRepository.register(email, password, fullName, phone);
+      if (response.data != null) {
+        emit(state.copyWith(user: response.data, isLoading: false));
+      } else {
+        emit(state.copyWith(error: 'Registration failed: No user data returned', isLoading: false));
+      }
     } catch (e) {
       emit(state.copyWith(error: e.toString(), isLoading: false));
     }

@@ -13,6 +13,8 @@ import 'package:varadhi/features/profile/presentation/pages/preferences_screen.d
 import 'package:varadhi/features/profile/presentation/pages/help_support_screen.dart';
 import 'package:varadhi/features/profile/presentation/pages/about_screen.dart';
 import 'package:varadhi/features/news/presentation/pages/saved_articles_screen.dart';
+import 'package:varadhi/features/auth/presentation/pages/admin_login_screen.dart';
+import 'package:varadhi/features/admin/presentation/pages/admin_ugc_queue_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -85,14 +87,14 @@ class ProfileScreen extends StatelessWidget {
                             ),
                           ],
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.campaign, color: Colors.white),
-                            SizedBox(width: 12),
+                            const Icon(Icons.campaign, color: Colors.white),
+                            const SizedBox(width: 12),
                             Text(
-                              "Become a Reporter / Sign Up",
-                              style: TextStyle(
+                              localizations.becomeReporter,
+                              style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
@@ -102,6 +104,17 @@ class ProfileScreen extends StatelessWidget {
                         ),
                       ),
                     ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const AdminLoginScreen()),
+                      );
+                    },
+                    icon: const Icon(Icons.admin_panel_settings, color: AppColors.primary),
+                    label: const Text('Admin Login', style: TextStyle(color: AppColors.primary)),
                   ),
                 ] else ...[
                   // Logged-in Mode: Rewards and Upload News
@@ -132,16 +145,59 @@ class ProfileScreen extends StatelessWidget {
                             const Icon(Icons.upload_file, color: AppColors.primary, size: 32),
                             const SizedBox(height: 8),
                             Text(
-                              "Upload News",
+                              localizations.uploadNews,
                               style: TextStyle(fontWeight: FontWeight.bold, color: isDark ? AppColors.textDark : AppColors.textPrimary, fontSize: 16),
                             ),
                             const SizedBox(height: 4),
-                            const Text("Submit Report", style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                            Text(localizations.submitReport, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
                           ],
                         ),
                       ),
                     ),
                   ),
+                  if (user!.isAdmin) ...[
+                    const SizedBox(height: 16),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                      child: InkWell(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (context) => const AdminUgcQueueScreen()),
+                          );
+                        },
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [Colors.redAccent.shade700, Colors.redAccent.shade400],
+                            ),
+                            borderRadius: BorderRadius.circular(12),
+                            boxShadow: [
+                              BoxShadow(color: Colors.redAccent.withValues(alpha: 0.3), blurRadius: 8, offset: const Offset(0, 4)),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(Icons.gavel, color: Colors.white),
+                              const SizedBox(width: 12),
+                              const Text(
+                                'Review News Upload Requests',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
 
                 const SizedBox(height: 32),
@@ -152,7 +208,7 @@ class ProfileScreen extends StatelessWidget {
                   context,
                   icon: Icons.tune,
                   title: localizations.editPreferences,
-                  subtitle: 'Change your news category interests',
+                  subtitle: localizations.changeNewsInterests,
                   isDark: isDark,
                   onTap: () {
                     Navigator.push(
@@ -164,8 +220,8 @@ class ProfileScreen extends StatelessWidget {
                 _buildListTile(
                   context,
                   icon: Icons.bookmark,
-                  title: 'Saved News',
-                  subtitle: 'View your bookmarked articles',
+                  title: localizations.savedArticles,
+                  subtitle: localizations.viewBookmarkedArticles,
                   isDark: isDark,
                   onTap: () {
                     Navigator.push(
@@ -225,9 +281,9 @@ class ProfileScreen extends StatelessWidget {
                           color: isDark ? AppColors.textDark : AppColors.textPrimary,
                         ),
                       ),
-                      subtitle: const Text(
-                        'Toggle dark theme across the app',
-                        style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                      subtitle: Text(
+                        localizations.toggleDarkTheme,
+                        style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
                       ),
                       value: isDarkModeOn,
                       activeThumbColor: AppColors.primary,
@@ -239,7 +295,7 @@ class ProfileScreen extends StatelessWidget {
                 ),
 
                 const SizedBox(height: 16),
-                _buildSectionHeader('General', isDark),
+                _buildSectionHeader(localizations.general, isDark),
                 BlocBuilder<NotificationCubit, NotificationState>(
                   builder: (context, notifState) {
                     return SwitchListTile(
@@ -296,7 +352,7 @@ class ProfileScreen extends StatelessWidget {
                   _buildListTile(
                     context,
                     icon: Icons.logout,
-                    title: "Logout",
+                    title: localizations.logout,
                     isDark: isDark,
                     onTap: () {
                       context.read<AuthCubit>().logout();
@@ -306,10 +362,10 @@ class ProfileScreen extends StatelessWidget {
 
                 const SizedBox(height: 48),
                 // Privacy Policies Footer
-                const Text(
-                  'Varadhi v1.0.0\nPrivacy Policy • Terms of Service',
+                Text(
+                  localizations.footerText,
                   textAlign: TextAlign.center,
-                  style: TextStyle(
+                  style: const TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 11,
                     height: 1.5,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:varadhi/core/localization/app_localizations.dart';
 
 class CommentsBottomSheet extends StatefulWidget {
   const CommentsBottomSheet({super.key});
@@ -72,6 +73,7 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final l10n = AppLocalizations.of(context);
     final bgColor = isDark ? const Color(0xFF1E1E1E) : const Color(0xFFF3F4F6); // Match Figma pale grey
     final cardColor = isDark ? const Color(0xFF2C2C2E) : Colors.white;
     final textColor = isDark ? Colors.white : Colors.black87;
@@ -109,7 +111,7 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                     const Icon(Icons.chat_bubble_outline, color: Color(0xFFD95A2B), size: 28),
                     const SizedBox(width: 8),
                     Text(
-                      "చర్చ (420)",
+                      "${l10n.discussion} (420)",
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
@@ -126,8 +128,8 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                       ),
                       child: Row(
                         children: [
-                          _buildSegmentButton("Newest", !_isPopularSelected, isDark),
-                          _buildSegmentButton("Popular", _isPopularSelected, isDark),
+                          _buildSegmentButton(l10n.sortNewest, !_isPopularSelected, isDark),
+                          _buildSegmentButton(l10n.sortPopular, _isPopularSelected, isDark),
                         ],
                       ),
                     ),
@@ -212,7 +214,7 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                                   Expanded(
                                     child: TextField(
                                       decoration: InputDecoration(
-                                        hintText: "కామెంట్ చేయండి",
+                                        hintText: l10n.typeCommentHint,
                                         border: InputBorder.none,
                                         hintStyle: TextStyle(
                                           color: isDark ? Colors.grey[400] : Colors.grey[500],
@@ -256,10 +258,11 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
   }
 
   Widget _buildSegmentButton(String title, bool isSelected, bool isDark) {
+    final l10n = AppLocalizations.of(context);
     return GestureDetector(
       onTap: () {
         setState(() {
-          _isPopularSelected = title == "Popular";
+          _isPopularSelected = title == l10n.sortPopular;
         });
       },
       child: Container(
@@ -367,7 +370,7 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                   children: [
                     const Icon(Icons.reply, size: 16, color: Colors.grey),
                     const SizedBox(width: 4),
-                    const Text("Reply", style: TextStyle(color: Colors.grey, fontSize: 13, fontWeight: FontWeight.w500)),
+                    Text(AppLocalizations.of(context).actionReply, style: const TextStyle(color: Colors.grey, fontSize: 13, fontWeight: FontWeight.w500)),
                     const SizedBox(width: 16),
                     const Icon(Icons.copy, size: 14, color: Colors.grey),
                     const SizedBox(width: 16),

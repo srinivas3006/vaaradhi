@@ -52,7 +52,7 @@ class _EpaperScreenState extends State<EpaperScreen> {
     return Scaffold(
       backgroundColor: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
       appBar: AppBar(
-        title: const Text('E-Paper'),
+        title: Text(AppLocalizations.of(context).epaperTitle),
         actions: [
           IconButton(
             icon: const Icon(Icons.calendar_today_outlined),
@@ -129,7 +129,7 @@ class _EpaperScreenState extends State<EpaperScreen> {
                 } else if (state is EpaperLoaded) {
                   final currentPages = state.pages;
                   if (currentPages.isEmpty) {
-                    return const Center(child: Text('No pages found for this edition'));
+                    return Center(child: Text(AppLocalizations.of(context).noPagesFound));
                   }
                   
                   return Stack(
@@ -205,7 +205,7 @@ class _EpaperScreenState extends State<EpaperScreen> {
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
-                              'పేజీ $_currentPage / ${currentPages.length}',
+                              '${AppLocalizations.of(context).pageText} $_currentPage / ${currentPages.length}',
                               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
                             ),
                           ),

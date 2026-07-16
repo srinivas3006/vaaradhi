@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:varadhi/core/models/article.dart';
+import 'package:varadhi/core/models/unified_feed_item.dart';
 import 'package:varadhi/core/theme/app_theme.dart';
 import 'package:varadhi/core/localization/app_localizations.dart';
 import 'package:varadhi/features/news/presentation/bloc/news_bloc.dart';
@@ -13,6 +16,8 @@ import 'package:varadhi/features/news/presentation/bloc/article_detail_state.dar
 import 'package:varadhi/core/navigation/main_navigation.dart';
 import 'package:varadhi/features/news/presentation/widgets/comments_bottom_sheet.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:varadhi/core/di/injection.dart';
+import 'package:varadhi/core/repositories/article_repository.dart';
 
 class TopNewsFeedScreen extends StatefulWidget {
   const TopNewsFeedScreen({super.key});
@@ -26,6 +31,18 @@ class _TopNewsFeedScreenState extends State<TopNewsFeedScreen> {
   late PageController _pageController;
   int _currentIndex = 0;
   bool isPlaying = false;
+  bool _showOverlay = false;
+  
+  // Analytics Tracking
+  DateTime _pageEntryTime = DateTime.now();
+
+  void _toggleOverlay() {
+    if (mounted) {
+      setState(() {
+        _showOverlay = !_showOverlay;
+      });
+    }
+  }
 
   @override
   void initState() {
@@ -70,20 +87,46 @@ class _TopNewsFeedScreenState extends State<TopNewsFeedScreen> {
     await flutterTts.stop();
     if (mounted) setState(() => isPlaying = false);
   }
+  
+  void _recordDwell(UnifiedFeedItem oldItem) {
+    if (oldItem.type != FeedItemType.ad) {
+      final seconds = DateTime.now().difference(_pageEntryTime).inSeconds;
+      if (seconds >= 2) {
+        sl<ArticleRepository>().recordDwell(oldItem.id, seconds);
+      }
+    }
+  }
 
-  void _onPageChanged(int index, List<Article> articles) async {
+  void _onPageChanged(int index, List<UnifiedFeedItem> items) async {
     await _stop();
     if (!mounted) return;
+    
+    // Record dwell for the previous item
+    if (_currentIndex < items.length) {
+      _recordDwell(items[_currentIndex]);
+    }
+    
+    _pageEntryTime = DateTime.now();
+    
     setState(() {
       _currentIndex = index;
     });
+    
+    final currentItem = items[index];
+    
+    // Record impression for new item
+    if (currentItem.type != FeedItemType.ad) {
+      sl<ArticleRepository>().recordImpression(currentItem.id);
+    }
 
-    if (index >= articles.length - 3) {
+    if (index >= items.length - 3) {
       context.read<NewsBloc>().add(const LoadMoreNews());
     }
     
-    // Fetch details/reactions for the current article
-    context.read<ArticleDetailCubit>().fetchArticleDetail(articles[index]);
+    // Fetch details/reactions for the current article if it's an article/video
+    if (currentItem.articleData != null) {
+      context.read<ArticleDetailCubit>().fetchArticleDetail(currentItem.articleData!);
+    }
   }
 
   void _navigateToMain() {
@@ -110,82 +153,54 @@ class _TopNewsFeedScreenState extends State<TopNewsFeedScreen> {
         _navigateToMain();
       },
       child: Scaffold(
-        backgroundColor: Colors.black, // Immersive full screen
-        extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back, color: Colors.white, size: 28),
-            onPressed: _navigateToMain,
-          ),
-        ),
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: BlocBuilder<NewsBloc, NewsState>(
           builder: (context, state) {
-            List<Article> displayArticles = [];
-            if (state is NewsLoaded && state.articles.isNotEmpty) {
-               displayArticles = state.articles;
-             } else {
-               // DUMMY DATA FOR TESTING
-               displayArticles = [
-                  Article(id: 'dummy1', title: 'ట్రంప్ ఒక్కడు పోతే అంత సెట్... (Trump goes, everything sets)', summary: 'This is a mocked news article for testing the Top News Feed screen. ఈ వార్త కేవలం టెస్టింగ్ కోసం మాత్రమే సృష్టించబడింది. (This news is created only for testing.) यह समाचार केवल परीक्षण के लिए बनाया गया है।', content: '', category: 'రాజకీయాలు', timeAgo: 'Just now', imageUrl: 'https://images.unsplash.com/photo-1515694346937-94d85e41e6f0?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80', views: '1.2k'),
-                  Article(id: 'dummy2', title: 'ప్రత్యేక ఇంటర్వ్యూ: తాజా రాజకీయ పరిణామాలపై చర్చ', summary: 'ముఖ్యమంత్రి తాజా నిర్ణయాలపై విపక్షాల స్పందన. మరిన్ని వివరాలు ఈ ప్రత్యేక కథనంలో చదవండి.', content: '', category: 'జాతీయం', timeAgo: '1 hour ago', imageUrl: 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80', views: '3.4k'),
-                  Article(id: 'dummy3', title: 'వారధి ఎక్స్‌క్లూజివ్: కొత్త ప్రభుత్వ పథకాలు', summary: 'నిరుద్యోగ యువత కోసం కొత్త పథకాలను ప్రకటించిన ప్రభుత్వం. దరఖాస్తు చేసుకోవడం ఎలాగో తెలుసుకోండి.', content: '', category: 'విద్య', timeAgo: '3 hours ago', imageUrl: 'https://images.unsplash.com/photo-1541872703-74c5e44368f9?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80', views: '5k'),
-               ];
-             }
-
-            // Ensure we fetch reactions for the first item
-            if (_currentIndex == 0 && state is NewsLoaded && state.articles.isNotEmpty) {
-               context.read<ArticleDetailCubit>().fetchArticleDetail(displayArticles[0]);
+            if (state is NewsLoading) {
+              return const Center(child: CircularProgressIndicator());
             }
 
-            return PageView.builder(
-              controller: _pageController,
-              scrollDirection: Axis.vertical,
-              itemCount: displayArticles.length,
-              onPageChanged: (index) => _onPageChanged(index, displayArticles),
-              itemBuilder: (context, index) {
-                final article = displayArticles[index];
-                return Column(
-                  children: [
-                    // 1. TOP HALF: Image block
-                    Expanded(
-                      flex: 40,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          CachedNetworkImage(
-                            imageUrl: displayArticles.isEmpty ? '' : displayArticles[index].imageUrl,
-                            fit: BoxFit.cover,
-                            placeholder: (context, url) => Container(color: const Color(0xFF1E1E1E)),
-                            errorWidget: (context, url, error) => Container(
-                              color: const Color(0xFF1E1E1E),
-                              child: const Icon(Icons.broken_image, color: Colors.white54, size: 50),
-                            ),
-                          ),
-                          Positioned(
-                            top: 0, left: 0, right: 0, height: 100,
-                            child: Container(
-                              decoration: const BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [Colors.black87, Colors.transparent],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ]
-                      )
-                    ),
-                    // 2. BOTTOM HALF: Text Content
-                    Expanded(
-                      flex: 60,
-                      child: _buildNewsCard(article, context)
-                    )
-                  ]
-                );
-              }
+            List<UnifiedFeedItem> displayItems = [];
+            if (state is NewsLoaded) {
+               displayItems = state.articles;
+            } else if (state is NewsError) {
+               return Center(child: Text(state.message, style: const TextStyle(color: Colors.grey)));
+            }
+
+            if (displayItems.isEmpty) {
+               return Center(child: Text(AppLocalizations.of(context).noArticlesFound, style: const TextStyle(color: Colors.grey)));
+            }
+
+            // Record first impression and prefetch
+            if (_currentIndex == 0 && state is NewsLoaded && displayItems.isNotEmpty) {
+               final firstItem = displayItems[0];
+               if (firstItem.articleData != null) {
+                 context.read<ArticleDetailCubit>().fetchArticleDetail(firstItem.articleData!);
+               }
+               // Fire impression if not already fired
+               sl<ArticleRepository>().recordImpression(firstItem.id);
+            }
+
+            return Stack(
+              children: [
+                GestureDetector(
+                  onTap: _toggleOverlay,
+                  child: PageView.builder(
+                    controller: _pageController,
+                    scrollDirection: Axis.vertical,
+                    physics: const PageScrollPhysics(), 
+                    itemCount: displayItems.length,
+                    onPageChanged: (index) => _onPageChanged(index, displayItems),
+                    itemBuilder: (context, index) {
+                      final item = displayItems[index];
+                      final isActive = index == _currentIndex;
+                      return _buildFeedCard(item, isActive, context);
+                    }
+                  ),
+                ),
+                _buildTopOverlay(),
+                _buildBottomOverlay(),
+              ],
             );
           },
         ),
@@ -193,31 +208,326 @@ class _TopNewsFeedScreenState extends State<TopNewsFeedScreen> {
     );
   }
 
-  Widget _buildNewsCard(Article article, BuildContext context) {
+  Widget _buildTopOverlay() {
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: AnimatedOpacity(
+        opacity: _showOverlay ? 1.0 : 0.0,
+        duration: const Duration(milliseconds: 200),
+        child: SafeArea(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                InkWell(
+                  onTap: () {},
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.6),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white38, width: 1),
+                    ),
+                    child: const Icon(Icons.person_outline, color: Colors.white, size: 24),
+                  ),
+                ),
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(0.6),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: Colors.white38, width: 1),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.2), 
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(AppLocalizations.of(context).topNewsMain, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                        child: Text(AppLocalizations.of(context).topNewsLocal, style: const TextStyle(color: Colors.white70)),
+                      ),
+                    ],
+                  ),
+                ),
+                InkWell(
+                  onTap: () {},
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.6),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white38, width: 1),
+                    ),
+                    child: const Icon(Icons.add, color: Colors.white, size: 24),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomOverlay() {
+    return Positioned(
+      bottom: 0,
+      left: 0,
+      right: 0,
+      child: AnimatedOpacity(
+        opacity: _showOverlay ? 1.0 : 0.0,
+        duration: const Duration(milliseconds: 200),
+        child: Container(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(context).padding.bottom, top: 12),
+          decoration: BoxDecoration(
+            color: Colors.black.withOpacity(0.85),
+            border: const Border(top: BorderSide(color: Colors.white24, width: 0.5)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _buildBottomNavItem(Icons.home_outlined, AppLocalizations.of(context).bottomNavHome, false),
+              _buildBottomNavItem(Icons.article_outlined, AppLocalizations.of(context).bottomNavNews, true),
+              _buildBottomNavItem(Icons.refresh_outlined, AppLocalizations.of(context).bottomNavReload, false),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomNavItem(IconData icon, String label, bool isActive) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 16.0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: isActive ? Colors.white : Colors.white60, size: 26),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: TextStyle(
+              color: isActive ? Colors.white : Colors.white60,
+              fontSize: 12,
+              fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFeedCard(UnifiedFeedItem item, bool isActive, BuildContext context) {
+    if (item.type == FeedItemType.ad) {
+      return _buildAdCard(item, isActive, context);
+    } else {
+      return _buildSwipeCard(item.articleData!, item.type, isActive, context);
+    }
+  }
+
+  Widget _buildAdCard(UnifiedFeedItem item, bool isActive, BuildContext context) {
+    final adData = item.rawData ?? {};
+    final title = adData['title'] ?? 'Sponsored';
+    final imageUrl = adData['image_url'] ?? adData['thumbnail_url'] ?? '';
+    final destUrl = adData['destination_url'] ?? '';
+
+    return Container(
+      margin: const EdgeInsets.only(left: 12, right: 12, top: 76, bottom: 84),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Colors.black,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (imageUrl.isNotEmpty)
+            CachedNetworkImage(
+              imageUrl: imageUrl,
+              fit: BoxFit.cover,
+            ),
+          Positioned(
+            top: 16,
+            right: 16,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.black45,
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: const Text('ADVERTISEMENT', style: TextStyle(color: Colors.white, fontSize: 10, letterSpacing: 1.2)),
+            ),
+          ),
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            child: Container(
+              padding: const EdgeInsets.all(20),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  colors: [Colors.black87, Colors.transparent],
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 16),
+                  if (destUrl.isNotEmpty)
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                        ),
+                        onPressed: () => launchUrl(Uri.parse(destUrl)),
+                        child: const Text('LEARN MORE', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          )
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSwipeCard(Article article, FeedItemType type, bool isActive, BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final loc = AppLocalizations.of(context);
-    final bottomPadding = MediaQuery.of(context).padding.bottom;
-
-    // Design system colors matching the image
-    final backgroundColor = isDark ? const Color(0xFF1E1E1E) : const Color(0xFFE2E2E2);
+    
+    final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
     final textColor = isDark ? Colors.white70 : Colors.black87;
     final titleColor = isDark ? Colors.white : Colors.black;
 
+    final isVideo = type == FeedItemType.video;
+
     return Container(
-      color: backgroundColor,
+      margin: const EdgeInsets.only(left: 12, right: 12, top: 76, bottom: 84),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: isDark ? Colors.black54 : Colors.black12,
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Header Row: TTS Button & Time Ago
-                  Row(
+            flex: 5,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                CachedNetworkImage(
+                  imageUrl: article.imageUrl.isNotEmpty ? article.imageUrl : '',
+                  fit: BoxFit.cover,
+                  placeholder: (context, url) => Container(color: isDark ? const Color(0xFF2C2C2E) : Colors.grey[300]),
+                  errorWidget: (context, url, error) => Container(
+                    color: isDark ? const Color(0xFF2C2C2E) : Colors.grey[300],
+                    child: const Icon(Icons.broken_image, color: Colors.grey, size: 50),
+                  ),
+                ),
+                Positioned(
+                  top: 0, left: 0, right: 0, height: 80,
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.black54, Colors.transparent],
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: 0, left: 0, right: 0, height: 80,
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.bottomCenter,
+                        end: Alignment.topCenter,
+                        colors: [Colors.black87, Colors.transparent],
+                      ),
+                    ),
+                  ),
+                ),
+                if (isVideo)
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.6),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 2),
+                      ),
+                      child: const Icon(Icons.play_arrow, color: Colors.white, size: 40),
+                    ),
+                  ),
+                SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        InkWell(
+                          onTap: _navigateToMain,
+                          child: _circleIcon(Icons.arrow_back),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: 12,
+                  left: 16,
+                  right: 16,
+                  child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      // TTS Button
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.6),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.access_time, size: 14, color: Colors.white),
+                            const SizedBox(width: 4),
+                            Text(
+                              article.timeAgo,
+                              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
                       InkWell(
                         onTap: () {
                           if (isPlaying) {
@@ -226,196 +536,168 @@ class _TopNewsFeedScreenState extends State<TopNewsFeedScreen> {
                             _speak(article);
                           }
                         },
-                        borderRadius: BorderRadius.circular(24),
-                        child: Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: AppColors.primary, width: 1.5),
-                            color: isDark ? Colors.black26 : Colors.transparent,
-                          ),
-                          child: Icon(
-                            isPlaying ? Icons.stop : Icons.volume_up,
-                            color: AppColors.primary,
-                            size: 20,
-                          ),
-                        ),
-                      ),
-                      // Time Ago
-                      Row(
-                        children: [
-                          Icon(Icons.access_time, size: 16, color: titleColor),
-                          const SizedBox(width: 4),
-                          Text(article.timeAgo, style: TextStyle(fontSize: 14, color: titleColor, fontWeight: FontWeight.bold)),
-                        ],
+                        child: _circleIcon(isPlaying ? Icons.stop : Icons.volume_up, iconColor: AppColors.primary),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  // Headline
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            flex: 4,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      if (article.sourceName.isNotEmpty) ...[
+                        CircleAvatar(
+                          radius: 12,
+                          backgroundColor: AppColors.primary.withOpacity(0.2),
+                          child: Text(
+                            article.sourceName[0].toUpperCase(),
+                            style: const TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          article.sourceName,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                            color: titleColor,
+                          ),
+                        ),
+                      ],
+                      const Spacer(),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
                   Text(
                     article.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 22,
+                      fontSize: 18,
                       fontWeight: FontWeight.bold,
-                      height: 1.4,
+                      height: 1.3,
                       color: titleColor,
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  // Description
-                  Text(
-                    article.summary,
-                    style: TextStyle(
-                      fontSize: 15,
-                      height: 1.6,
-                      color: textColor,
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: Text(
+                      article.summary,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 1.4,
+                        color: textColor,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const Divider(height: 16),
+                  _buildActionRow(article, isDark, loc),
+                  Center(
+                    child: AnimatedOpacity(
+                      opacity: isActive ? 0.6 : 0,
+                      duration: const Duration(milliseconds: 300),
+                      child: Icon(Icons.keyboard_arrow_up_rounded, size: 20, color: isDark ? Colors.white54 : Colors.black54),
+                    ),
+                  ),
                 ],
               ),
             ),
           ),
-          // Bottom Section: Action Bar
-          _buildBottomActionBar(article, isDark, loc, bottomPadding),
         ],
       ),
     );
   }
 
-  Widget _buildBottomActionBar(Article article, bool isDark, AppLocalizations loc, double bottomPadding) {
+  Widget _circleIcon(IconData icon, {Color iconColor = Colors.white}) {
     return Container(
-      margin: EdgeInsets.only(left: 12, right: 12, bottom: bottomPadding > 0 ? bottomPadding : 12),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF2C2C2E) : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: isDark ? Colors.white10 : Colors.grey.shade400, width: 1),
+        color: Colors.black.withOpacity(0.5),
+        shape: BoxShape.circle,
       ),
-      child: BlocBuilder<ArticleDetailCubit, ArticleDetailState>(
-        builder: (context, state) {
-          Map<String, String> reactions = {};
-          if (state is ArticleDetailLoaded) {
-            reactions = state.reactions;
-          }
-
-          final actionIconColor = isDark ? Colors.white : Colors.black;
-
-          return Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              // Like
-              _buildActionIcon(
-                reactions[article.id] == 'like' ? Icons.thumb_up : Icons.thumb_up_alt_outlined,
-                () => context.read<ArticleDetailCubit>().toggleReaction(article.id, 'like'),
-                color: reactions[article.id] == 'like' ? AppColors.primary : actionIconColor,
-              ),
-              // Dislike
-              _buildActionIcon(
-                reactions[article.id] == 'dislike' ? Icons.thumb_down : Icons.thumb_down_alt_outlined,
-                () => context.read<ArticleDetailCubit>().toggleReaction(article.id, 'dislike'),
-                color: reactions[article.id] == 'dislike' ? Colors.red : actionIconColor,
-              ),
-              // Central Share Button
-              InkWell(
-                onTap: () {
-                  SharePlus.instance.share(ShareParams(
-                    text: '${article.title}\n\n${article.summary}\n\nRead more at Varadhi App.'
-                  ));
-                },
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: const BoxDecoration(
-                    color: AppColors.primary,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.share, color: Colors.black, size: 22),
-                ),
-              ),
-              // Comment
-              _buildActionIcon(
-                Icons.chat_bubble_outline, 
-                () {
-                  CommentsBottomSheet.show(context);
-                },
-                color: actionIconColor,
-              ),
-              // Bookmark
-              _buildActionIcon(
-                Icons.bookmark_border,
-                () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(loc.savedToBookmarks),
-                      backgroundColor: AppColors.primary,
-                      duration: const Duration(seconds: 1),
-                    ),
-                  );
-                },
-                color: actionIconColor,
-              ),
-              // More Options (3 dots)
-              PopupMenuButton<String>(
-                icon: Icon(Icons.more_vert, color: actionIconColor, size: 26),
-                color: isDark ? const Color(0xFF2C2C2E) : Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                onSelected: (value) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('$value option selected'),
-                      backgroundColor: AppColors.primary,
-                      duration: const Duration(seconds: 2),
-                    ),
-                  );
-                },
-                itemBuilder: (context) => [
-                  PopupMenuItem(
-                    value: 'Report',
-                    child: Row(
-                      children: [
-                        const Icon(Icons.report_problem_outlined, color: Colors.red, size: 20),
-                        const SizedBox(width: 12),
-                        const Text('Report', style: TextStyle(color: Colors.red)),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'Not Interested',
-                    child: Row(
-                      children: [
-                        Icon(Icons.visibility_off_outlined, color: isDark ? Colors.grey[400] : Colors.grey[700], size: 20),
-                        const SizedBox(width: 12),
-                        Text('Not Interested', style: TextStyle(color: isDark ? Colors.white : Colors.black)),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'Copy Link',
-                    child: Row(
-                      children: [
-                        Icon(Icons.link, color: isDark ? Colors.grey[400] : Colors.grey[700], size: 20),
-                        const SizedBox(width: 12),
-                        Text('Copy Link', style: TextStyle(color: isDark ? Colors.white : Colors.black)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          );
-        },
-      ),
+      child: Icon(icon, color: iconColor, size: 24),
     );
   }
 
-  Widget _buildActionIcon(IconData icon, VoidCallback onTap, {Color color = Colors.white}) {
+  Widget _buildActionRow(Article article, bool isDark, AppLocalizations loc) {
+    return BlocBuilder<ArticleDetailCubit, ArticleDetailState>(
+      builder: (context, state) {
+        Map<String, String> reactions = {};
+        if (state is ArticleDetailLoaded) {
+          reactions = state.reactions;
+        }
+        final actionIconColor = isDark ? Colors.white70 : Colors.grey[700];
+
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            _actionItem(
+              Icons.share_outlined, 
+              loc.actionShare,
+              actionIconColor!,
+              () {
+                SharePlus.instance.share(ShareParams(
+                  text: '${article.title}\n\n${article.summary}\n\nRead more at Varadhi App.'
+                ));
+              },
+            ),
+            _actionItem(
+              Icons.bookmark_border, 
+              loc.actionSave,
+              actionIconColor,
+              () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(loc.savedToBookmarks),
+                    backgroundColor: AppColors.primary,
+                    duration: const Duration(seconds: 1),
+                  ),
+                );
+              },
+            ),
+            _actionItem(
+              Icons.mode_comment_outlined, 
+              loc.actionComment,
+              actionIconColor,
+              () {
+                CommentsBottomSheet.show(context);
+              },
+            ),
+            _actionItem(
+              reactions[article.id] == 'like' ? Icons.thumb_up : Icons.thumb_up_outlined, 
+              loc.actionLike,
+              reactions[article.id] == 'like' ? AppColors.primary : actionIconColor,
+              () => context.read<ArticleDetailCubit>().toggleReaction(article.id, 'like'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _actionItem(IconData icon, String label, Color color, VoidCallback onTap) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(8),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Icon(icon, color: color, size: 26),
+        padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+        child: Column(
+          children: [
+            Icon(icon, size: 24, color: color),
+            const SizedBox(height: 6),
+            Text(label, style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.w500)),
+          ],
+        ),
       ),
     );
   }

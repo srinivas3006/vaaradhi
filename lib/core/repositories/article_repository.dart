@@ -1,5 +1,6 @@
 import '../network/api_client.dart';
 import '../models/article.dart';
+import '../models/unified_feed_item.dart';
 import '../models/api_response.dart';
 
 class ArticleRepository {
@@ -7,40 +8,56 @@ class ArticleRepository {
 
   ArticleRepository({required this.apiClient});
 
-  // Fetch article feed (paginated)
-  Future<ApiResponse<List<Article>>> getFeed({
+  // Fetch unified feed (paginated)
+  Future<ApiResponse<List<UnifiedFeedItem>>> getFeed({
     String? cursor,
     int pageSize = 20,
     String? lang,
     String? category,
-    bool? breaking,
     String? state,
     String? district,
+    String? city,
+    String? subdistrict,
+    String? village,
   }) async {
-    // MOCK DATA FOR TESTING TO PREVENT DIO EXCEPTION
-    await Future.delayed(const Duration(milliseconds: 500));
-    
-    final dummyArticles = List.generate(5, (index) {
-      return Article(
-        id: 'mock_article_$index',
-        title: 'ట్రంప్ ఒక్కడు పోతే అంత సెట్... (Trump goes, everything sets)',
-        summary: 'This is a mocked news article for testing the Top News Feed screen. '
-                 'ఈ వార్త కేవలం టెస్టింగ్ కోసం మాత్రమే సృష్టించబడింది. (This news is created only for testing.) '
-                 'यह समाचार केवल परीक्षण के लिए बनाया गया है।',
-        content: 'Full content of the mock article...',
-        imageUrl: 'https://picsum.photos/seed/$index/600/800',
-        category: category ?? 'General',
-        publishedAt: DateTime.now().toIso8601String(),
-        isBreaking: breaking ?? false,
-        views: '100',
-        timeAgo: 'Just now',
-      );
-    });
+    final Map<String, dynamic> queryParams = {
+      if (cursor != null) 'cursor': cursor,
+      'page_size': pageSize,
+      if (lang != null) 'lang': lang,
+      if (category != null) 'category': category,
+      if (state != null) 'state': state,
+      if (district != null) 'district': district,
+      if (city != null) 'city': city,
+      if (subdistrict != null) 'subdistrict': subdistrict,
+      if (village != null) 'village': village,
+    };
 
-    return ApiResponse<List<Article>>(
-      data: dummyArticles,
-      meta: null,
+    final response = await apiClient.get('/feed/', queryParameters: queryParams);
+    
+    return ApiResponse<List<UnifiedFeedItem>>.fromJson(
+      response.data,
+      (data) => (data as List).map((e) => UnifiedFeedItem.fromJson(e)).toList(),
     );
+  }
+
+  // Recommendation Tracking
+  Future<void> recordImpression(String articleId) async {
+    try {
+      await apiClient.post('/articles/recommendation/impression/', data: {
+        'article_id': articleId,
+        'session_id': 'guest-session-123' // Replace with proper session if available
+      });
+    } catch (_) {}
+  }
+
+  Future<void> recordDwell(String articleId, int seconds) async {
+    try {
+      await apiClient.post('/articles/recommendation/dwell/', data: {
+        'article_id': articleId,
+        'seconds': seconds,
+        'session_id': 'guest-session-123'
+      });
+    } catch (_) {}
   }
 
   // Fetch video/shorts feed

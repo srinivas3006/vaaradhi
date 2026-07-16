@@ -9,10 +9,11 @@ class AboutScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    final l10n = AppLocalizations.of(context);
     return Scaffold(
       backgroundColor: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
       appBar: AppBar(
-        title: Text(AppLocalizations.of(context).aboutVaradhi),
+        title: Text(l10n.aboutVaradhi),
       ),
       body: SingleChildScrollView(
         child: Padding(
@@ -24,7 +25,7 @@ class AboutScreen extends StatelessWidget {
               Image.asset('assets/logo.png', height: 100),
               const SizedBox(height: 16),
               Text(
-                'Varadhi News App',
+                l10n.appTitleDesc,
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: isDark ? AppColors.textDark : AppColors.textPrimary,
@@ -32,8 +33,8 @@ class AboutScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'Version 1.0.0',
-                style: TextStyle(
+                l10n.appVersion,
+                style: const TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 16,
                 ),
@@ -47,7 +48,7 @@ class AboutScreen extends StatelessWidget {
                   child: Column(
                     children: [
                       Text(
-                        'Our Mission',
+                        l10n.ourMissionTitle,
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
@@ -56,7 +57,7 @@ class AboutScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Varadhi aims to bridge the gap between local news and the people. We provide fast, reliable, and authentic news from every district and mandal.',
+                        l10n.ourMissionDesc,
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           height: 1.5,
@@ -76,7 +77,7 @@ class AboutScreen extends StatelessWidget {
                   child: Column(
                     children: [
                       Text(
-                        'Features',
+                        l10n.featuresTitle,
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
@@ -84,21 +85,21 @@ class AboutScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      const ListTile(
-                        leading: Icon(Icons.check_circle, color: AppColors.primary),
-                        title: Text('Real-time news updates'),
+                      ListTile(
+                        leading: const Icon(Icons.check_circle, color: AppColors.primary),
+                        title: Text(l10n.feat1),
                       ),
-                      const ListTile(
-                        leading: Icon(Icons.check_circle, color: AppColors.primary),
-                        title: Text('Multi-language support (Telugu, Hindi, English)'),
+                      ListTile(
+                        leading: const Icon(Icons.check_circle, color: AppColors.primary),
+                        title: Text(l10n.feat2),
                       ),
-                      const ListTile(
-                        leading: Icon(Icons.check_circle, color: AppColors.primary),
-                        title: Text('Text-to-speech audio reader'),
+                      ListTile(
+                        leading: const Icon(Icons.check_circle, color: AppColors.primary),
+                        title: Text(l10n.feat3),
                       ),
-                      const ListTile(
-                        leading: Icon(Icons.check_circle, color: AppColors.primary),
-                        title: Text('E-paper and Shorts (Reels)'),
+                      ListTile(
+                        leading: const Icon(Icons.check_circle, color: AppColors.primary),
+                        title: Text(l10n.feat4),
                       ),
                     ],
                   ),

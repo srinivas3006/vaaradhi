@@ -1,5 +1,5 @@
 import 'package:equatable/equatable.dart';
-import 'package:varadhi/core/models/article.dart';
+import 'package:varadhi/core/models/unified_feed_item.dart';
 
 abstract class NewsState extends Equatable {
   const NewsState();
@@ -13,7 +13,7 @@ class NewsInitial extends NewsState {}
 class NewsLoading extends NewsState {}
 
 class NewsLoaded extends NewsState {
-  final List<Article> articles;
+  final List<UnifiedFeedItem> articles;
   final String? nextCursor;
   final bool isFetchingMore;
 
@@ -27,7 +27,7 @@ class NewsLoaded extends NewsState {
   List<Object?> get props => [articles, nextCursor, isFetchingMore];
 
   NewsLoaded copyWith({
-    List<Article>? articles,
+    List<UnifiedFeedItem>? articles,
     String? nextCursor,
     bool? isFetchingMore,
     bool clearCursor = false,

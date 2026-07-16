@@ -3,6 +3,8 @@ import '../network/api_client.dart';
 import '../repositories/article_repository.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/ugc_repository.dart';
+import '../repositories/location_repository.dart';
+import '../repositories/admin_ugc_repository.dart';
 
 final sl = GetIt.instance;
 
@@ -19,5 +21,11 @@ void setupLocator() {
   );
   sl.registerLazySingleton<UgcRepository>(
     () => UgcRepository(apiClient: sl()),
+  );
+  sl.registerLazySingleton<LocationRepository>(
+    () => LocationRepository(apiClient: sl()),
+  );
+  sl.registerLazySingleton<AdminUgcRepository>(
+    () => AdminUgcRepository(apiClient: sl()),
   );
 }
