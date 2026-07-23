@@ -61,17 +61,19 @@ class LocationService {
   Future<void> openLocationSettings() => Geolocator.openLocationSettings();
   Future<bool> launchAppSettings() => openAppSettings();
 
-  /// Reverse-geocode coordinates to a locality map (country/state/city/district)
+  /// Reverse-geocode coordinates to a locality map (country/state/city/district/subdistrict/village)
   Future<Map<String, String>?> reverseGeocode(Position pos) async {
     try {
-      final placemarks = await placemarkFromCoordinates(pos.latitude, pos.longitude);
+      final placemarks = await Geocoding().placemarkFromCoordinates(pos.latitude, pos.longitude);
       if (placemarks.isNotEmpty) {
         final p = placemarks.first;
         return {
           'country': p.country ?? '',
           'state': p.administrativeArea ?? '',
           'city': p.locality ?? '',
-          'district': p.subLocality ?? '',
+          'district': p.subAdministrativeArea ?? p.subLocality ?? '',
+          'subdistrict': p.subLocality ?? '',
+          'village': p.locality ?? '',
         };
       }
     } catch (e) {
@@ -86,7 +88,7 @@ class LocationService {
           'format': 'json',
           'lat': pos.latitude,
           'lon': pos.longitude,
-          'zoom': 14,
+          'zoom': 18,
           'addressdetails': 1,
         },
         options: Options(headers: {'User-Agent': 'VaradhiApp/1.0'}),
@@ -97,8 +99,10 @@ class LocationService {
           return {
             'country': address['country']?.toString() ?? '',
             'state': address['state']?.toString() ?? '',
-            'city': (address['city'] ?? address['town'] ?? address['village'])?.toString() ?? '',
-            'district': (address['county'] ?? address['state_district'] ?? address['suburb'])?.toString() ?? '',
+            'city': (address['city'] ?? address['town'] ?? address['municipality'])?.toString() ?? '',
+            'district': (address['state_district'] ?? address['county'])?.toString() ?? '',
+            'subdistrict': (address['suburb'] ?? address['neighbourhood'] ?? address['county'])?.toString() ?? '',
+            'village': (address['village'] ?? address['hamlet'] ?? address['town'])?.toString() ?? '',
           };
         }
       }

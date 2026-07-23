@@ -1,25 +1,51 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:varadhi/core/utils/error_message_ext.dart';
-import 'package:varadhi/core/repositories/article_repository.dart';
+import 'package:varadhi/features/home/data/home_repository.dart';
 import 'news_event.dart';
 import 'news_state.dart';
 
 class NewsBloc extends Bloc<NewsEvent, NewsState> {
-  final ArticleRepository articleRepository;
+  final HomeRepository repository;
   String? currentCategory;
+  String? currentStateName;
+  String? currentDistrict;
+  String? currentCity;
+  String? currentSubdistrict;
+  String? currentVillage;
+  String? currentLang;
+  String? currentScope;
+  bool? currentBreaking;
 
-  NewsBloc({required this.articleRepository}) : super(NewsInitial()) {
+  NewsBloc({required this.repository}) : super(NewsInitial()) {
     on<FetchHomeNews>((event, emit) async {
       currentCategory = event.category;
+      currentStateName = event.stateName;
+      currentDistrict = event.district;
+      currentCity = event.city;
+      currentSubdistrict = event.subdistrict;
+      currentVillage = event.village;
+      currentLang = event.lang;
+      currentScope = event.scope;
+      currentBreaking = event.breaking;
+      
       emit(NewsLoading());
       try {
-        final response = await articleRepository.getFeed(
+        final response = await repository.getFeed(
           category: currentCategory,
+          state: currentStateName,
+          district: currentDistrict,
+          city: currentCity,
+          subdistrict: currentSubdistrict,
+          village: currentVillage,
+          lang: currentLang,
+          scope: currentScope,
+          breaking: currentBreaking,
+          cursor: "1",
           pageSize: 20,
         );
         emit(NewsLoaded(
-          articles: response.data ?? [],
-          nextCursor: response.meta?.next,
+          articles: response.results,
+          nextCursor: (response.page + 1).toString(),
         ));
       } catch (e) {
         emit(NewsError(e.errorMessage));
@@ -31,22 +57,30 @@ class NewsBloc extends Bloc<NewsEvent, NewsState> {
       if (currentState is NewsLoaded && !currentState.isFetchingMore && currentState.nextCursor != null) {
         emit(currentState.copyWith(isFetchingMore: true));
         try {
-          final response = await articleRepository.getFeed(
-            cursor: currentState.nextCursor,
+          final response = await repository.getFeed(
+            cursor: currentState.nextCursor ?? "2",
             category: currentCategory,
+            state: currentStateName,
+            district: currentDistrict,
+            city: currentCity,
+            subdistrict: currentSubdistrict,
+            village: currentVillage,
+            lang: currentLang,
+            scope: currentScope,
+            breaking: currentBreaking,
             pageSize: 20,
           );
           
           final newArticles = List.of(currentState.articles);
           
-          for (final article in response.data ?? []) {
+          for (final article in response.results) {
             if (!newArticles.any((a) => a.id == article.id)) {
               newArticles.add(article);
             }
           }
           emit(NewsLoaded(
             articles: newArticles,
-            nextCursor: response.meta?.next,
+            nextCursor: (response.page + 1).toString(),
             isFetchingMore: false,
           ));
         } catch (e) {

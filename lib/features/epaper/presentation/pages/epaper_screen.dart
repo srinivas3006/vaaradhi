@@ -4,6 +4,11 @@ import 'package:photo_view/photo_view.dart';
 import 'package:photo_view/photo_view_gallery.dart';
 import 'package:varadhi/core/theme/app_theme.dart';
 import 'package:varadhi/features/epaper/presentation/providers/epaper_provider.dart';
+import 'package:varadhi/core/widgets/location_selection_sheet.dart';
+import 'package:varadhi/core/state/location_cubit.dart';
+import 'package:varadhi/core/state/locale_cubit.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart';
 
 class EpaperScreen extends ConsumerStatefulWidget {
   const EpaperScreen({super.key});
@@ -24,7 +29,13 @@ class _EpaperScreenState extends ConsumerState<EpaperScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final state = ref.read(epaperNotifierProvider);
       if (state.epapers.isEmpty && !state.isLoading) {
-        ref.read(epaperNotifierProvider.notifier).fetchFirstPage();
+        final locState = context.read<LocationCubit>().state;
+        final lang = context.read<LocaleCubit>().state.languageCode;
+        ref.read(epaperNotifierProvider.notifier).fetchFirstPage(
+          stateName: locState.stateName,
+          districtName: locState.district,
+          lang: lang,
+        );
       }
     });
   }
@@ -59,11 +70,40 @@ class _EpaperScreenState extends ConsumerState<EpaperScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.calendar_today_outlined),
-            onPressed: () {},
+            onPressed: () async {
+              final date = await showDatePicker(
+                context: context,
+                initialDate: DateTime.now(),
+                firstDate: DateTime(2000),
+                lastDate: DateTime.now(),
+              );
+              if (date != null) {
+                if (!context.mounted) return;
+                final dateStr = DateFormat('yyyy-MM-dd').format(date);
+                final locState = context.read<LocationCubit>().state;
+                final lang = context.read<LocaleCubit>().state.languageCode;
+                ref.read(epaperNotifierProvider.notifier).fetchFirstPage(
+                  date: dateStr,
+                  stateName: locState.stateName,
+                  districtName: locState.district,
+                  lang: lang,
+                );
+              }
+            },
           ),
           IconButton(
             icon: const Icon(Icons.location_on_outlined),
-            onPressed: () {},
+            onPressed: () {
+              LocationSelectionSheet.show(context, onLocationSelected: () {
+                final locState = context.read<LocationCubit>().state;
+                final lang = context.read<LocaleCubit>().state.languageCode;
+                ref.read(epaperNotifierProvider.notifier).fetchFirstPage(
+                  stateName: locState.stateName,
+                  districtName: locState.district,
+                  lang: lang,
+                );
+              });
+            },
           ),
           const SizedBox(width: 8),
         ],
@@ -132,9 +172,9 @@ class _EpaperScreenState extends ConsumerState<EpaperScreen> {
                   }
                   
                   final selectedEpaper = state.epapers[_selectedEditionIndex];
-                  final currentPages = selectedEpaper.pages ?? [];
+                  final currentPages = [selectedEpaper.pdfUrl];
                   
-                  if (currentPages.isEmpty) {
+                  if (currentPages.isEmpty || currentPages.first.isEmpty) {
                     return const Center(child: Text('No pages found for this edition'));
                   }
                   

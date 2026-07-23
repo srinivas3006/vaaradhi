@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:varadhi/core/theme/app_theme.dart';
-import 'package:varadhi/core/models/article.dart';
+import 'package:varadhi/features/home/data/models.dart';
 import 'package:varadhi/core/localization/app_localizations.dart';
 import '../pages/article_detail_screen.dart';
 
@@ -56,8 +56,8 @@ class CustomSearchDelegate extends SearchDelegate<String> {
       final safeQuery = query.trim().toLowerCase();
       _searchResults = newsList.where((article) {
         return article.title.toLowerCase().contains(safeQuery) ||
-               article.summary.toLowerCase().contains(safeQuery) ||
-               article.category.toLowerCase().contains(safeQuery);
+               (article.excerpt ?? '').toLowerCase().contains(safeQuery) ||
+               (article.categoryName ?? '').toLowerCase().contains(safeQuery);
       }).toList();
       
       _isLoading = false;
@@ -155,14 +155,14 @@ class CustomSearchDelegate extends SearchDelegate<String> {
             children: [
               const SizedBox(height: 4),
               Text(
-                article.summary,
+                article.excerpt ?? '',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 12),
               ),
               const SizedBox(height: 4),
               Text(
-                '${article.category} • ${article.timeAgo}',
+                '${article.categoryName ?? ''} • ${article.publishedAt != null ? article.publishedAt!.toIso8601String().split('T').first : ''}',
                 style: const TextStyle(color: AppColors.primary, fontSize: 10, fontWeight: FontWeight.bold),
               ),
             ],

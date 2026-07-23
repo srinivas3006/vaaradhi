@@ -7,15 +7,14 @@ import 'package:varadhi/core/localization/app_localizations.dart';
 import 'package:varadhi/core/state/location_cubit.dart';
 import 'package:varadhi/features/profile/presentation/pages/profile_screen.dart';
 import 'package:varadhi/features/home/presentation/providers/feed_notifier.dart';
-import 'package:varadhi/features/home/data/models/article_model.dart';
+import 'package:varadhi/features/home/data/models.dart';
 import 'package:varadhi/features/home/presentation/screens/article_detail_screen.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:get_it/get_it.dart';
 import 'package:varadhi/core/services/location_service.dart';
-import 'package:varadhi/core/state/auth_cubit.dart';
+import 'package:varadhi/features/auth/auth_controller.dart';
 import 'package:varadhi/core/widgets/custom_error_widget.dart';
 import 'package:varadhi/core/widgets/location_selection_sheet.dart';
-import 'package:varadhi/features/auth/data/models/location_request.dart';
+import 'package:varadhi/providers/profile_providers.dart';
 
 class LocationScreen extends ConsumerStatefulWidget {
   const LocationScreen({super.key});
@@ -50,10 +49,18 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
   }
 
   void _fetchForCurrentLocation() {
-    final loc = context.read<LocationCubit>().state.selectedLocation;
+    final locationState = context.read<LocationCubit>().state;
+    final loc = locationState.selectedLocation;
     if (loc != null && loc != _lastFetchedLocation) {
       _lastFetchedLocation = loc;
-      ref.read(locationFeedNotifierProvider.notifier).fetchFirstPage(district: loc);
+      ref.read(locationFeedNotifierProvider.notifier).fetchFirstPage(
+        district: locationState.district,
+        stateName: locationState.stateName,
+        city: locationState.city,
+        subdistrict: locationState.subdistrict,
+        village: locationState.village,
+        scope: 'local',
+      );
     }
   }
 
@@ -62,7 +69,7 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
     if (force || locationCubit.state.selectedLocation == null || locationCubit.state.selectedLocation!.isEmpty) {
       final locStatus = await Permission.location.request();
       if (locStatus.isGranted) {
-        final locService = GetIt.instance<LocationService>();
+        final locService = LocationService();
         final pos = await locService.getCurrentLocation();
         if (pos != null) {
           final locData = await locService.reverseGeocode(pos);
@@ -75,21 +82,25 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
                 stateName: locData['state'],
                 district: locData['district'],
                 country: locData['country'],
+                village: locData['village'],
+                subdistrict: locData['subdistrict'],
               );
             }
             if (!mounted) return;
             try {
-              final authCubit = context.read<AuthCubit>();
-              if (authCubit.state.isLoggedIn) {
-                final request = LocationRequest(
-                  lat: pos.latitude,
-                  lon: pos.longitude,
-                  city: locData['city'] ?? '',
-                  state: locData['state'] ?? '',
-                  country: locData['country'] ?? '',
-                  district: locData['district'] ?? '',
-                );
-                await authCubit.authRepository.updateLocation(request);
+              final authState = ref.read(authNotifierProvider);
+              if (authState.status == AuthStatus.authenticated) {
+                final request = {
+                  'lat': pos.latitude,
+                  'lon': pos.longitude,
+                  'city': locData['city'] ?? '',
+                  'state': locData['state'] ?? '',
+                  'country': locData['country'] ?? '',
+                  'district': locData['district'] ?? '',
+                  'village': locData['village'] ?? '',
+                  'subdistrict': locData['subdistrict'] ?? '',
+                };
+                await ref.read(profileRepositoryProvider).updateLocation(request);
               }
             } catch (e) {
               debugPrint('Failed to send location to backend: $e');
@@ -210,7 +221,15 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
               return CustomErrorWidget(
                 error: feedState.error!,
                 onRetry: () {
-                  ref.read(locationFeedNotifierProvider.notifier).fetchFirstPage(district: selectedLocation);
+                  final locationState = context.read<LocationCubit>().state;
+                  ref.read(locationFeedNotifierProvider.notifier).fetchFirstPage(
+                    district: locationState.district,
+                    stateName: locationState.stateName,
+                    city: locationState.city,
+                    subdistrict: locationState.subdistrict,
+                    village: locationState.village,
+                    scope: 'local',
+                  );
                 },
               );
             }
@@ -227,7 +246,15 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
 
             return RefreshIndicator(
               onRefresh: () async {
-                ref.read(locationFeedNotifierProvider.notifier).fetchFirstPage(district: selectedLocation);
+                final locationState = context.read<LocationCubit>().state;
+                await ref.read(locationFeedNotifierProvider.notifier).fetchFirstPage(
+                  district: locationState.district,
+                  stateName: locationState.stateName,
+                  city: locationState.city,
+                  subdistrict: locationState.subdistrict,
+                  village: locationState.village,
+                  scope: 'local',
+                );
               },
               color: AppColors.primary,
               child: ListView.builder(
@@ -253,7 +280,7 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
     );
   }
 
-  Widget _buildArticleCard(BuildContext context, ArticleModel article, String location, int index, bool isDark) {
+  Widget _buildArticleCard(BuildContext context, Article article, String location, int index, bool isDark) {
     return GestureDetector(
       onTap: () {
         Navigator.push(

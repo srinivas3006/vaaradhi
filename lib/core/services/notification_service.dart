@@ -2,15 +2,16 @@ import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:get_it/get_it.dart';
+// import 'package:get_it/get_it.dart';
 import 'package:flutter/foundation.dart';
-import '../network/api_client.dart';
+import '../../firebase_options.dart';
 // Note: We might need to handle routing deeply based on payload.
 // Let's implement a basic handler for now.
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  await Firebase.initializeApp();
+  if (!DefaultFirebaseOptions.isConfigured) return;
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   // Optionally handle background message analytics here
 }
 
@@ -22,6 +23,7 @@ class NotificationService {
   FirebaseMessaging? _fcm;
   final FlutterLocalNotificationsPlugin _local = FlutterLocalNotificationsPlugin();
   bool _initialized = false;
+  String? _currentToken;
 
   Future<void> init() async {
     if (_initialized) return;
@@ -64,12 +66,12 @@ class NotificationService {
     });
 
     // Token handling
-    _fcm?.getToken().then((token) async {
-      if (token != null) await _uploadToken(token);
+    _fcm?.getToken().then((token) {
+      _currentToken = token;
     });
 
-    _fcm?.onTokenRefresh.listen((token) async {
-      await _uploadToken(token);
+    _fcm?.onTokenRefresh.listen((token) {
+      _currentToken = token;
     });
 
     // Handle when app opened from terminated state
@@ -77,6 +79,12 @@ class NotificationService {
     if (initialMessage != null) {
       _handleTapFromMessage(initialMessage);
     }
+}
+  /// The existing backend accepts this token during login/register. Keeping it
+  /// here avoids calling a non-existent device-registration endpoint.
+  Future<String?> currentToken() async {
+    if (!_initialized || _fcm == null || kIsWeb) return null;
+    return _currentToken ??= await _fcm!.getToken();
   }
 
   Future<void> _showLocalNotification(RemoteMessage msg) async {
@@ -107,14 +115,4 @@ class NotificationService {
     debugPrint("Notification Tapped with payload: $payload");
   }
 
-  Future<void> _uploadToken(String token) async {
-    if (kIsWeb) return;
-    try {
-      final api = GetIt.instance<ApiClient>();
-      await api.post('/devices/register/', data: {
-        'token': token,
-        'platform': Platform.operatingSystem,
-      });
-    } catch (_) {}
-  }
 }

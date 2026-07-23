@@ -22,10 +22,12 @@ class CustomErrorWidget extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
           children: [
             if (isNetwork)
               ClipRRect(
@@ -68,6 +70,7 @@ class CustomErrorWidget extends StatelessWidget {
           ],
         ),
       ),
+    ),
     );
   }
 }

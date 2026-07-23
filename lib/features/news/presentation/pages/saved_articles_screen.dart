@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:varadhi/core/theme/app_theme.dart';
 import 'package:varadhi/core/state/saved_articles_cubit.dart';
-import 'package:varadhi/core/models/article.dart';
+import 'package:varadhi/features/home/data/models.dart';
 import 'package:varadhi/core/localization/app_localizations.dart';
 import 'article_detail_screen.dart';
 
@@ -30,7 +30,9 @@ class _SavedArticlesScreenState extends State<SavedArticlesScreen> {
           // Extract unique categories from saved articles
           final Set<String> categoriesSet = {'All'};
           for (var article in savedArticles) {
-            categoriesSet.add(article.category);
+            if ((article.categoryName ?? '').isNotEmpty) {
+              categoriesSet.add(article.categoryName!);
+            }
           }
           final List<String> categories = categoriesSet.toList();
 
@@ -42,7 +44,7 @@ class _SavedArticlesScreenState extends State<SavedArticlesScreen> {
           // Filter articles
           final filteredArticles = _selectedCategory == 'All'
               ? savedArticles
-              : savedArticles.where((a) => a.category == _selectedCategory).toList();
+              : savedArticles.where((a) => a.categoryName == _selectedCategory).toList();
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -196,7 +198,7 @@ class _SavedArticlesScreenState extends State<SavedArticlesScreen> {
           children: [
             // Image Thumbnail
             Image.network(
-              article.imageUrl,
+              article.imageUrl ?? '',
               width: 120,
               height: 120,
               fit: BoxFit.cover,
@@ -217,7 +219,7 @@ class _SavedArticlesScreenState extends State<SavedArticlesScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      article.category,
+                      article.categoryName ?? '',
                       style: const TextStyle(color: AppColors.primary, fontSize: 12, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 4),
@@ -236,7 +238,7 @@ class _SavedArticlesScreenState extends State<SavedArticlesScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          article.timeAgo,
+                          article.publishedAt != null ? article.publishedAt!.toIso8601String().split('T').first : '',
                           style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
                         ),
                         IconButton(

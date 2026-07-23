@@ -1,5 +1,5 @@
 import 'package:equatable/equatable.dart';
-import 'package:varadhi/features/polls/data/models/poll_model.dart';
+import 'package:varadhi/features/polls/models.dart';
 
 abstract class PollsState extends Equatable {
   const PollsState();

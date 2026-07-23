@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:get_it/get_it.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:varadhi/core/theme/app_theme.dart';
 import 'package:varadhi/core/localization/app_localizations.dart';
 import 'package:varadhi/core/state/location_cubit.dart';
-import 'package:varadhi/core/state/auth_cubit.dart';
+import 'package:varadhi/features/auth/auth_controller.dart';
 import 'package:varadhi/core/services/location_service.dart';
-import 'package:varadhi/features/auth/data/models/location_request.dart';
+import 'package:varadhi/providers/profile_providers.dart';
 
-class LocationSelectionSheet extends StatefulWidget {
+class LocationSelectionSheet extends ConsumerStatefulWidget {
   final VoidCallback? onLocationSelected;
 
   const LocationSelectionSheet({
@@ -43,21 +43,20 @@ class LocationSelectionSheet extends StatefulWidget {
   }
 
   @override
-  State<LocationSelectionSheet> createState() => _LocationSelectionSheetState();
+  ConsumerState<LocationSelectionSheet> createState() => _LocationSelectionSheetState();
 }
 
-class _LocationSelectionSheetState extends State<LocationSelectionSheet> {
+class _LocationSelectionSheetState extends ConsumerState<LocationSelectionSheet> {
   bool _isDetecting = false;
 
   Future<void> _detectMyLocation(BuildContext context) async {
     setState(() => _isDetecting = true);
     final locationCubit = context.read<LocationCubit>();
-    final authCubit = context.read<AuthCubit>();
     
     try {
       final locStatus = await Permission.location.request();
       if (locStatus.isGranted) {
-        final locService = GetIt.instance<LocationService>();
+        final locService = LocationService();
         final pos = await locService.getCurrentLocation();
         if (pos != null) {
           final locData = await locService.reverseGeocode(pos);
@@ -68,6 +67,8 @@ class _LocationSelectionSheetState extends State<LocationSelectionSheet> {
             final stateName = locData['state'] ?? '';
             final district = locData['district'] ?? '';
             final country = locData['country'] ?? '';
+            final village = locData['village'] ?? '';
+            final subdistrict = locData['subdistrict'] ?? '';
             
             if (city.isNotEmpty) {
               await locationCubit.setFullLocation(
@@ -75,27 +76,32 @@ class _LocationSelectionSheetState extends State<LocationSelectionSheet> {
                 stateName: stateName,
                 district: district,
                 country: country,
+                village: village.isNotEmpty ? village : null,
+                subdistrict: subdistrict.isNotEmpty ? subdistrict : null,
               );
             }
             
-            if (authCubit.state.isLoggedIn) {
-              final request = LocationRequest(
-                lat: pos.latitude,
-                lon: pos.longitude,
-                city: city,
-                state: stateName,
-                country: country,
-                district: district,
-              );
-              await authCubit.authRepository.updateLocation(request);
+            final authState = ref.read(authNotifierProvider);
+            if (authState.status == AuthStatus.authenticated) {
+              final request = {
+                'lat': pos.latitude,
+                'lon': pos.longitude,
+                'city': city,
+                'state': stateName,
+                'country': country,
+                'district': district,
+                'village': village,
+                'subdistrict': subdistrict,
+              };
+              await ref.read(profileRepositoryProvider).updateLocation(request);
             }
             
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(content: Text('Location updated to: $city')),
               );
-              widget.onLocationSelected?.call();
               Navigator.pop(context);
+              widget.onLocationSelected?.call();
             }
           } else {
             _showError('Could not determine your city.');
@@ -126,7 +132,7 @@ class _LocationSelectionSheetState extends State<LocationSelectionSheet> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final localizations = AppLocalizations.of(context);
     final locationState = context.watch<LocationCubit>().state;
-    final authCubit = context.read<AuthCubit>();
+    final authState = ref.watch(authNotifierProvider);
     final currentLoc = locationState.selectedLocation;
 
     return Column(
@@ -247,25 +253,25 @@ class _LocationSelectionSheetState extends State<LocationSelectionSheet> {
                 onTap: () async {
                   await context.read<LocationCubit>().setLocation(city);
                   
-                  if (authCubit.state.isLoggedIn) {
+                  if (authState.status == AuthStatus.authenticated) {
                     try {
-                      final request = LocationRequest(
-                        lat: 0.0,
-                        lon: 0.0,
-                        city: city,
-                        state: "Telangana / AP",
-                        country: "India",
-                        district: city,
-                      );
-                      await authCubit.authRepository.updateLocation(request);
+                      final request = {
+                        'lat': 0.0,
+                        'lon': 0.0,
+                        'city': city,
+                        'state': '',
+                        'country': '',
+                        'district': city,
+                      };
+                      await ref.read(profileRepositoryProvider).updateLocation(request);
                     } catch (e) {
                       debugPrint("Failed to update location on backend: $e");
                     }
                   }
                   
                   if (context.mounted) {
-                    widget.onLocationSelected?.call();
                     Navigator.pop(context);
+                    widget.onLocationSelected?.call();
                   }
                 },
               );

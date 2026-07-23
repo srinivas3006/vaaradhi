@@ -1,0 +1,25 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "varadhi",
+      "request": "launch",
+      "type": "dart",
+      "args": [
+        "--web-renderer",
+        "html"
+      ]
+    },
+    {
+      "name": "varadhi (Web - No CORS)",
+      "request": "launch",
+      "type": "dart",
+      "args": [
+        "--web-renderer",
+        "html",
+        "--web-browser-flag",
+        "--disable-web-security"
+      ]
+    }
+  ]
+}

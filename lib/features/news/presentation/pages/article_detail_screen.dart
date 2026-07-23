@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -6,9 +5,10 @@ import 'package:share_plus/share_plus.dart';
 import 'package:varadhi/core/theme/app_theme.dart';
 import 'package:varadhi/core/state/saved_articles_cubit.dart';
 import 'package:varadhi/core/localization/app_localizations.dart';
-import 'package:varadhi/core/models/article.dart';
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:varadhi/core/state/auth_cubit.dart';
+import 'package:varadhi/features/home/data/models.dart';
+import 'package:varadhi/core/widgets/custom_network_image.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:varadhi/features/auth/auth_controller.dart';
 import 'package:varadhi/features/news/presentation/bloc/news_bloc.dart';
 import 'package:varadhi/features/news/presentation/bloc/news_event.dart';
 import 'package:varadhi/features/news/presentation/bloc/news_state.dart';
@@ -17,7 +17,10 @@ import 'package:varadhi/features/news/presentation/bloc/article_detail_state.dar
 import 'package:varadhi/features/news/presentation/pages/news_upload_screen.dart';
 import 'package:varadhi/features/profile/presentation/pages/profile_screen.dart';
 import 'package:varadhi/features/news/presentation/widgets/comments_bottom_sheet.dart';
-class ArticleDetailScreen extends StatefulWidget {
+import 'package:varadhi/core/config/app_config.dart';
+import 'package:varadhi/core/utils/auth_guard.dart';
+
+class ArticleDetailScreen extends ConsumerStatefulWidget {
   final List<Article> articles;
   final int initialIndex;
 
@@ -28,10 +31,10 @@ class ArticleDetailScreen extends StatefulWidget {
   });
 
   @override
-  State<ArticleDetailScreen> createState() => _ArticleDetailScreenState();
+  ConsumerState<ArticleDetailScreen> createState() => _ArticleDetailScreenState();
 }
 
-class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
+class _ArticleDetailScreenState extends ConsumerState<ArticleDetailScreen> {
   late FlutterTts flutterTts;
   late PageController _pageController;
   int _currentIndex = 0;
@@ -91,7 +94,7 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
     await flutterTts.setLanguage(ttsLang);
     
     final currentArticle = _currentArticles[_currentIndex];
-    var textToRead = "${currentArticle.title}. ${currentArticle.summary}";
+    var textToRead = "${currentArticle.title}. ${currentArticle.excerpt ?? ""}";
     await flutterTts.speak(textToRead);
   }
 
@@ -152,7 +155,7 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
             if (state is ArticleDetailLoaded) {
               final updatedArticle = state.article;
               final index = _currentArticles.indexWhere((a) => a.id == updatedArticle.id);
-              if (index != -1 && updatedArticle.content.isNotEmpty && _currentArticles[index].content.isEmpty) {
+              if (index != -1 && (updatedArticle.excerpt?.isNotEmpty ?? false) && (_currentArticles[index].excerpt?.isEmpty ?? true)) {
                 setState(() {
                   _currentArticles[index] = updatedArticle;
                 });
@@ -162,7 +165,7 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
         ),
       ],
       child: Scaffold(
-      backgroundColor: Colors.black, // Dark background stops 3D seam flickering
+      backgroundColor: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
       appBar: AppBar(
         backgroundColor: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
         elevation: 0,
@@ -174,7 +177,8 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
           IconButton(
             icon: Icon(Icons.add_circle_outline, color: isDark ? Colors.white : Colors.black, size: 28),
             onPressed: () {
-              bool isRegistered = context.read<AuthCubit>().state.isLoggedIn; 
+              final authState = ref.read(authNotifierProvider);
+              bool isRegistered = authState.status == AuthStatus.authenticated;
 
               if (!isRegistered) {
                 Navigator.push(
@@ -200,17 +204,18 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
         itemCount: _currentArticles.length,
         itemBuilder: (context, index) {
           final article = _currentArticles[index];
+          
           double delta = index - _currentPageValue;
-          Matrix4 matrix = Matrix4.identity()..setEntry(3, 2, 0.0015);
-          double rotationAngle = delta * (math.pi / 2);
-          matrix.rotateX(rotationAngle);
-          double translationY = delta * MediaQuery.of(context).size.height;
-          // ignore: deprecated_member_use
-          matrix.translate(0.0, translationY);
+
+          // Flipboard-style 3D flip around X-axis
+          final double rotationAngle = delta * (3.14159 / 4); // max 45°
+          final clamped = rotationAngle.clamp(-1.5708, 1.5708); // cap at ±90°
 
           return Transform(
-            transform: matrix,
             alignment: delta >= 0 ? Alignment.topCenter : Alignment.bottomCenter,
+            transform: Matrix4.identity()
+              ..setEntry(3, 2, 0.001) // perspective
+              ..rotateX(clamped),
             child: _buildArticlePage(context, article, isDark),
           );
         },
@@ -221,58 +226,52 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
   }
 
   Widget _buildArticlePage(BuildContext context, Article article, bool isDark) {
-    return SingleChildScrollView(
-      physics: const NeverScrollableScrollPhysics(), // Static Way2News fit
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: double.infinity,
-            height: 220,
-            color: isDark ? Colors.black26 : const Color(0xFFE5E7EB),
-            child: article.imageUrl.isNotEmpty
-                ? CachedNetworkImage(
-                    imageUrl: article.imageUrl,
-                    fit: BoxFit.cover,
-                    memCacheWidth: 600, // RAM protection
-                    placeholder: (context, url) => Container(color: Colors.grey[300]),
-                    errorWidget: (context, url, error) => Center(
-                      child: Icon(Icons.image_not_supported, size: 80, color: AppColors.textSecondary),
-                    ),
-                  )
-                : Center(
-                    child: Icon(Icons.image, size: 80, color: AppColors.textSecondary),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: double.infinity,
+          height: 220,
+          color: isDark ? Colors.black26 : const Color(0xFFE5E7EB),
+          child: (article.imageUrl?.isNotEmpty ?? false)
+              ? CustomNetworkImage(
+                  imageUrl: article.imageUrl ?? "",
+                  fit: BoxFit.cover,
+                )
+              : Center(
+                  child: Icon(Icons.image, size: 80, color: AppColors.textSecondary),
+                ),
+        ),
+        
+        Padding(
+          padding: const EdgeInsets.only(left: 20, top: 12),
+          child: InkWell(
+            onTap: isPlaying ? _stop : _speak,
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                borderRadius: BorderRadius.circular(20),
+                color: isDark ? AppColors.primary.withValues(alpha: 0.1) : const Color(0xFFFF5A00).withValues(alpha: 0.08),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded, color: AppColors.primary, size: 18),
+                  const SizedBox(width: 6),
+                  Text(
+                    isPlaying ? AppLocalizations.of(context).readingArticle : AppLocalizations.of(context).listenToArticle,
+                    style: const TextStyle(color: AppColors.primary, fontSize: 13, fontWeight: FontWeight.bold),
                   ),
-          ),
-          
-          Padding(
-            padding: const EdgeInsets.only(left: 20, top: 12),
-            child: InkWell(
-              onTap: isPlaying ? _stop : _speak,
-              borderRadius: BorderRadius.circular(20),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
-                  borderRadius: BorderRadius.circular(20),
-                  color: isDark ? AppColors.primary.withValues(alpha: 0.1) : const Color(0xFFFF5A00).withValues(alpha: 0.08),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded, color: AppColors.primary, size: 18),
-                    const SizedBox(width: 6),
-                    Text(
-                      isPlaying ? AppLocalizations.of(context).readingArticle : AppLocalizations.of(context).listenToArticle,
-                      style: const TextStyle(color: AppColors.primary, fontSize: 13, fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                ),
+                ],
               ),
             ),
           ),
-          
-          Padding(
+        ),
+        
+        Expanded(
+          child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -287,7 +286,7 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
-                        article.category,
+                        article.categoryName ?? "",
                         style: TextStyle(
                           color: isDark ? AppColors.primary : const Color(0xFFFF5A00),
                           fontSize: 16,
@@ -296,7 +295,7 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
                       ),
                     ),
                     Text(
-                      article.timeAgo,
+                      article.publishedAt?.toIso8601String().split("T")[0] ?? "",
                       style: TextStyle(
                         color: isDark ? AppColors.textSecondary : const Color(0xFF6B7280),
                         fontSize: 14,
@@ -316,20 +315,23 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
                 ),
                 const SizedBox(height: 16),
                 
-                Text(
-                  article.content.isNotEmpty ? article.content : article.summary,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w400,
-                    fontSize: 18,
-                    height: 1.61,
-                    color: isDark ? AppColors.textDark : const Color(0xFF374151),
+                Expanded(
+                  child: Text(
+                    article.excerpt ?? "",
+                    overflow: TextOverflow.fade,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w400,
+                      fontSize: 18,
+                      height: 1.61,
+                      color: isDark ? AppColors.textDark : const Color(0xFF374151),
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -375,7 +377,9 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
               ),
               InkWell(
                 onTap: () {
-                  SharePlus.instance.share(ShareParams(text: '${currentArticle.title}\n\n${currentArticle.summary}\n\nRead more at Varadhi App.'));
+                  final content = currentArticle.excerpt?.isNotEmpty == true ? '${currentArticle.excerpt}\n\n' : '';
+                  final baseUrl = AppConfig.backendBaseUrl.replaceAll('api/v1/', '');
+                  SharePlus.instance.share(ShareParams(text: '${currentArticle.title}\n\n$contentమరిన్ని వివరాల కోసం: ${baseUrl}articles/${currentArticle.id}'));
                 },
                 borderRadius: BorderRadius.circular(20),
                 child: Container(
@@ -397,7 +401,7 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
                   ),
                 ),
               ),
-              _buildActionItem(Icons.comment_outlined, loc.actionComment, () => CommentsBottomSheet.show(context)),
+              _buildActionItem(Icons.comment_outlined, loc.actionComment, () => CommentsBottomSheet.show(context, articleSlug: currentArticle.slug)),
               BlocBuilder<SavedArticlesCubit, List<Article>>(
                 builder: (context, savedArticles) {
                   final isSaved = context.read<SavedArticlesCubit>().isSaved(currentArticle.id);
@@ -405,15 +409,17 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
                     isSaved ? Icons.bookmark : Icons.bookmark_border,
                     loc.actionSave,
                     () {
-                      context.read<SavedArticlesCubit>().toggleSave(currentArticle);
-                      ScaffoldMessenger.of(context).clearSnackBars();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(isSaved ? loc.removedFromSaved : loc.savedToBookmarks),
-                          backgroundColor: AppColors.primary,
-                          duration: const Duration(seconds: 1),
-                        ),
-                      );
+                      AuthGuard.guardAction(context, () {
+                        context.read<SavedArticlesCubit>().toggleSave(currentArticle);
+                        ScaffoldMessenger.of(context).clearSnackBars();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(isSaved ? loc.removedFromSaved : loc.savedToBookmarks),
+                            backgroundColor: AppColors.primary,
+                            duration: const Duration(seconds: 1),
+                          ),
+                        );
+                      });
                     },
                     color: isSaved ? AppColors.primary : null,
                   );

@@ -5,10 +5,8 @@ import 'package:varadhi/core/theme/app_theme.dart';
 import 'package:varadhi/core/localization/app_localizations.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:varadhi/core/state/location_cubit.dart';
-import 'package:get_it/get_it.dart';
 import 'package:varadhi/core/services/location_service.dart';
-import 'package:varadhi/core/network/api_client.dart';
-import 'package:varadhi/core/network/api_endpoints.dart';
+
 class PermissionsScreen extends StatelessWidget {
   const PermissionsScreen({super.key});
 
@@ -18,29 +16,25 @@ class PermissionsScreen extends StatelessWidget {
 
     // Request Location and fetch data if granted
     final locStatus = await Permission.location.request();
-    
+
     if (locStatus.isGranted) {
-      final locService = GetIt.instance<LocationService>();
+      final locService = LocationService();
       final pos = await locService.getCurrentLocation();
       if (pos != null) {
         final locData = await locService.reverseGeocode(pos);
         if (locData != null) {
           await locService.saveManualLocation(locData);
-          if (context.mounted && locData['city'] != null && locData['city']!.isNotEmpty) {
-            context.read<LocationCubit>().setLocation(locData['city']!);
-          }
-          try {
-            final apiClient = GetIt.instance<ApiClient>();
-            await apiClient.post(ApiEndpoints.userLocation, data: {
-              'latitude': pos.latitude,
-              'longitude': pos.longitude,
-              'district': locData['district'],
-              'city': locData['city'],
-              'state': locData['state'],
-              'country': locData['country'],
-            });
-          } catch (e) {
-            debugPrint('Failed to send location to backend: $e');
+          if (context.mounted &&
+              locData['city'] != null &&
+              locData['city']!.isNotEmpty) {
+            context.read<LocationCubit>().setFullLocation(
+              city: locData['city']!,
+              stateName: locData['state'],
+              district: locData['district'],
+              country: locData['country'],
+              village: locData['village'],
+              subdistrict: locData['subdistrict'],
+            );
           }
         }
       }
@@ -48,17 +42,16 @@ class PermissionsScreen extends StatelessWidget {
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('has_seen_permissions', true);
-    
+
     if (context.mounted) {
-      Navigator.pushReplacementNamed(context, '/main');
-      Navigator.pushNamed(context, '/top_news');
+      Navigator.pushReplacementNamed(context, '/feed-mode');
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
@@ -67,7 +60,8 @@ class PermissionsScreen extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(32.0),
               child: Column(
-                mainAxisSize: MainAxisSize.min, // Non-overflowing vertical structure
+                mainAxisSize:
+                    MainAxisSize.min, // Non-overflowing vertical structure
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Container(
@@ -76,14 +70,20 @@ class PermissionsScreen extends StatelessWidget {
                       color: AppColors.primary.withValues(alpha: 0.1),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.location_on_rounded, size: 80, color: AppColors.primary),
+                    child: const Icon(
+                      Icons.location_on_rounded,
+                      size: 80,
+                      color: AppColors.primary,
+                    ),
                   ),
                   const SizedBox(height: 40),
                   Text(
                     AppLocalizations.of(context).permissionsTitle,
                     style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w800,
-                      color: isDark ? AppColors.textDark : AppColors.textPrimary,
+                      color: isDark
+                          ? AppColors.textDark
+                          : AppColors.textPrimary,
                     ),
                     textAlign: TextAlign.center,
                   ),
@@ -105,10 +105,18 @@ class PermissionsScreen extends StatelessWidget {
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 18),
                         elevation: 0,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
                       ),
                       onPressed: () => _requestPermissions(context),
-                      child: Text(AppLocalizations.of(context).permissionsAllow, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                      child: Text(
+                        AppLocalizations.of(context).permissionsAllow,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -116,12 +124,17 @@ class PermissionsScreen extends StatelessWidget {
                     onPressed: () async {
                       final prefs = await SharedPreferences.getInstance();
                       await prefs.setBool('has_seen_permissions', true);
-                      if (context.mounted) Navigator.pushReplacementNamed(context, '/main');
+                      if (context.mounted) {
+                        Navigator.pushReplacementNamed(context, '/feed-mode');
+                      }
                     },
                     style: TextButton.styleFrom(
                       foregroundColor: AppColors.textSecondary,
                     ),
-                    child: Text(AppLocalizations.of(context).permissionsSkip, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    child: Text(
+                      AppLocalizations.of(context).permissionsSkip,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
                   ),
                 ],
               ),

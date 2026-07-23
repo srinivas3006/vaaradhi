@@ -2,25 +2,25 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:varadhi/core/utils/error_message_ext.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:varadhi/core/state/auth_cubit.dart';
+import 'package:varadhi/features/auth/auth_controller.dart';
 import 'package:varadhi/features/news/presentation/bloc/news_upload_cubit.dart';
 import 'package:varadhi/features/news/presentation/bloc/news_upload_state.dart';
 import 'package:varadhi/features/auth/presentation/pages/signup_screen.dart';
-import 'package:get_it/get_it.dart';
-import 'package:varadhi/core/network/api_client.dart';
 import 'package:varadhi/core/services/location_service.dart';
-import 'package:varadhi/core/repositories/ugc_repository.dart';
+import 'package:varadhi/providers/core_providers.dart';
+import 'package:varadhi/providers/ugc_providers.dart';
 
-class NewsUploadScreen extends StatefulWidget {
+class NewsUploadScreen extends ConsumerStatefulWidget {
   const NewsUploadScreen({super.key});
 
   @override
-  State<NewsUploadScreen> createState() => _NewsUploadScreenState();
+  ConsumerState<NewsUploadScreen> createState() => _NewsUploadScreenState();
 }
 
-class _NewsUploadScreenState extends State<NewsUploadScreen> {
+class _NewsUploadScreenState extends ConsumerState<NewsUploadScreen> {
   String _selectedCategory = 'General';
   List<String> _categories = ['General', 'Politics', 'Sports', 'Cinema'];
   String _mediaType = 'IMAGE'; 
@@ -37,7 +37,7 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
   
   File? _selectedMedia;
 
-  final UgcRepository _ugcRepo = GetIt.instance<UgcRepository>();
+
   bool _isLoadingDashboard = true;
   Map<String, dynamic>? _dashboardData;
   List<dynamic> _submissions = [];
@@ -67,14 +67,18 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
   }
 
   Future<void> _fetchDashboard() async {
-    if (!context.read<AuthCubit>().state.isLoggedIn) return;
+    final authState = ref.read(authNotifierProvider);
+    if (authState.status != AuthStatus.authenticated) return;
     setState(() {
       _isLoadingDashboard = true;
       _dashboardError = null;
     });
     try {
-      final dashData = await _ugcRepo.getDashboard();
-      final subsData = await _ugcRepo.getSubmissions();
+      final ugc = ref.read(ugcRemoteProvider);
+      final dashResp = await ugc.fetchReporterDashboard();
+      final subsResp = await ugc.fetchReporterSubmissions();
+      final dashData = dashResp.data;
+      final subsData = subsResp.data;
       if (mounted) {
         setState(() {
           _dashboardData = dashData['data'];
@@ -94,10 +98,15 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
 
   Future<void> _fetchCategories() async {
     try {
-      final api = GetIt.instance<ApiClient>();
-      final res = await api.get('/categories/');
+      final api = ref.read(apiClientProvider);
+      final res = await api.dio.get('/categories/');
       if (res.data != null && res.data['data'] != null) {
         final List<dynamic> catData = res.data['data'];
+        catData.sort((a, b) {
+          final sortA = a['sort_order'] is int ? a['sort_order'] as int : int.tryParse(a['sort_order']?.toString() ?? '0') ?? 0;
+          final sortB = b['sort_order'] is int ? b['sort_order'] as int : int.tryParse(b['sort_order']?.toString() ?? '0') ?? 0;
+          return sortA.compareTo(sortB);
+        });
         setState(() {
           _categories = catData.map((e) => e['name'].toString()).toList();
           if (_categories.isNotEmpty && !_categories.contains(_selectedCategory)) {
@@ -126,15 +135,16 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
       return;
     }
 
-    if (!_isOtpVerified) {
+    if (_mobileController.text.trim().length != 10 || !_isOtpVerified) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Please verify your mobile number with OTP first.")),
+        const SnackBar(content: Text('Verify your 10-digit mobile number before submitting.')),
       );
       return;
     }
 
-    final user = context.read<AuthCubit>().state.user;
-    if (user == null) {
+    final authState = ref.read(authNotifierProvider);
+    final user = authState.user;
+    if (user == null || authState.status != AuthStatus.authenticated) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("దయచేసి లాగిన్ అవ్వండి")),
       );
@@ -144,7 +154,7 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
     double lat = 0.0;
     double lon = 0.0;
     try {
-      final loc = await GetIt.instance<LocationService>().getCurrentLocation();
+      final loc = await LocationService().getCurrentLocation();
       if (!mounted) return;
       if (loc != null) {
         lat = loc.latitude;
@@ -180,7 +190,8 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
   @override
   Widget build(BuildContext context) {
     final orangeThemeColor = const Color(0xFFFF5A00);
-    final isLoggedIn = context.watch<AuthCubit>().state.isLoggedIn;
+    final authState = ref.watch(authNotifierProvider);
+    final isLoggedIn = authState.status == AuthStatus.authenticated;
 
     if (!isLoggedIn) {
       return Scaffold(
@@ -259,13 +270,6 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(content: Text("Error: ${state.message}")),
               );
-            }
-          },
-        ),
-        BlocListener<AuthCubit, AuthState>(
-          listener: (context, state) {
-            if (state.isLoggedIn) {
-              _fetchDashboard();
             }
           },
         ),
@@ -401,7 +405,7 @@ class _NewsUploadScreenState extends State<NewsUploadScreen> {
           ),
           const SizedBox(height: 16),
 
-          const Text("Mobile Verification", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          const Text("Mobile Verification (Required)", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
           const SizedBox(height: 6),
           Row(
             children: [

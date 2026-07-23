@@ -1,23 +1,27 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:image_cropper/image_cropper.dart';
 
-import 'package:varadhi/core/state/auth_cubit.dart';
+import 'package:varadhi/features/auth/auth_controller.dart';
+import 'package:varadhi/providers/profile_providers.dart';
 import 'package:varadhi/core/theme/app_theme.dart';
 import 'package:varadhi/core/theme/theme_cubit.dart';
 import 'package:varadhi/core/state/locale_cubit.dart';
+import 'package:varadhi/core/utils/error_message_ext.dart';
 
-class EditProfileScreen extends StatefulWidget {
+class EditProfileScreen extends ConsumerStatefulWidget {
   const EditProfileScreen({super.key});
 
   @override
-  State<EditProfileScreen> createState() => _EditProfileScreenState();
+  ConsumerState<EditProfileScreen> createState() => _EditProfileScreenState();
 }
 
-class _EditProfileScreenState extends State<EditProfileScreen> {
+class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   final _formKey = GlobalKey<FormState>();
   late TextEditingController _nameCtrl;
   
@@ -29,16 +33,27 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Uint8List? _pickedImageBytes;
   String? _currentImageUrl;
 
+  bool _isLoading = false;
+
   @override
   void initState() {
     super.initState();
-    final authState = context.read<AuthCubit>().state;
+    final authState = ref.read(authNotifierProvider);
     final user = authState.user;
     
-    _nameCtrl = TextEditingController(text: user?.fullName ?? '');
-    _language = user?.preferredLanguage ?? 'en';
-    _themeMode = user?.theme ?? 'light';
-    _fontSize = (user?.fontSize ?? 15).toDouble();
+    _nameCtrl = TextEditingController(text: user?.name ?? '');
+    
+    _language = context.read<LocaleCubit>().state.languageCode;
+    if (!['en', 'hi', 'te', 'ta', 'ar', 'ur'].contains(_language)) {
+      _language = 'te';
+    }
+    
+    _themeMode = context.read<ThemeCubit>().state.name;
+    if (!['system', 'light', 'dark'].contains(_themeMode)) {
+      _themeMode = 'light';
+    }
+    
+    _fontSize = 15;
     _currentImageUrl = user?.profileImage;
   }
 
@@ -52,18 +67,40 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final picker = ImagePicker();
     final pickedFile = await picker.pickImage(source: ImageSource.gallery);
     if (pickedFile != null) {
-      final bytes = await pickedFile.readAsBytes();
-      setState(() {
-        _pickedFile = pickedFile;
-        _pickedImageBytes = bytes;
-      });
+      final croppedFile = await ImageCropper().cropImage(
+        sourcePath: pickedFile.path,
+        aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: 'Crop Avatar',
+            toolbarColor: AppColors.primary,
+            toolbarWidgetColor: Colors.white,
+            initAspectRatio: CropAspectRatioPreset.square,
+            lockAspectRatio: true,
+          ),
+          IOSUiSettings(
+            title: 'Crop Avatar',
+            aspectRatioLockEnabled: true,
+            resetAspectRatioEnabled: false,
+          ),
+        ],
+      );
+
+      if (croppedFile != null) {
+        final bytes = await croppedFile.readAsBytes();
+        setState(() {
+          // We wrap it back into an XFile to maintain the API expectations
+          _pickedFile = XFile(croppedFile.path);
+          _pickedImageBytes = bytes;
+        });
+      }
     }
   }
 
   Future<void> _saveProfile() async {
     if (!_formKey.currentState!.validate()) return;
     
-    final authCubit = context.read<AuthCubit>();
+    setState(() => _isLoading = true);
     
     final Map<String, dynamic> data = {
       'full_name': _nameCtrl.text.trim(),
@@ -73,16 +110,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     };
 
     if (_pickedFile != null && _pickedImageBytes != null) {
-      if (kIsWeb) {
-        data['profile_image_bytes'] = _pickedImageBytes;
-        data['profile_image_name'] = _pickedFile!.name;
-      } else {
-        data['profile_image'] = _pickedFile!.path;
-      }
+      data['profile_image_bytes'] = _pickedImageBytes;
+      data['profile_image_name'] = _pickedFile!.name;
     }
 
     try {
-      await authCubit.updateProfile(data);
+      await ref.read(profileRepositoryProvider).updateProfile(data);
+      await ref.read(authNotifierProvider.notifier).restoreSession();
       if (!mounted) return;
       
       // Apply globally
@@ -93,8 +127,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(authCubit.state.error ?? 'Failed to update profile')),
+        SnackBar(content: Text(e.errorMessage)),
       );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -111,7 +147,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final authState = context.watch<AuthCubit>().state;
 
     return Scaffold(
       backgroundColor: isDark ? AppColors.backgroundDark : AppColors.backgroundLight,
@@ -218,7 +253,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             SizedBox(
               height: 52,
               child: ElevatedButton(
-                onPressed: authState.isLoading ? null : _saveProfile,
+                onPressed: _isLoading ? null : _saveProfile,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
@@ -226,7 +261,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                child: authState.isLoading
+                child: _isLoading
                     ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                     : const Text('Save Changes', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               ),

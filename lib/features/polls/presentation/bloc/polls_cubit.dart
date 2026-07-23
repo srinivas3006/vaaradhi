@@ -1,7 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:varadhi/core/utils/error_message_ext.dart';
 
-import 'package:varadhi/features/polls/data/repositories/polls_repository.dart';
+import 'package:varadhi/features/polls/data/polls_repository.dart';
 import 'polls_state.dart';
 
 class PollsCubit extends Cubit<PollsState> {
@@ -36,10 +36,10 @@ class PollsCubit extends Cubit<PollsState> {
 
       try {
         final updatedPoll = await repository.vote(pollId, optionId);
-        // Replace with server truth
+        // Replace with server truth if valid, otherwise keep optimistic update
         if (state is PollsLoaded) {
           final s = state as PollsLoaded;
-          final resolvedPolls = s.polls.map((p) => p.id == pollId ? updatedPoll : p).toList();
+          final resolvedPolls = s.polls.map((p) => (p.id == pollId && updatedPoll.id.isNotEmpty) ? updatedPoll : p).toList();
           final resolvedVoting = Set<String>.from(s.votingPollIds)..remove(pollId);
           emit(s.copyWith(polls: resolvedPolls, votingPollIds: resolvedVoting));
         }

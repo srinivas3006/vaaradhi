@@ -1,19 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:varadhi/core/theme/app_theme.dart';
 import 'package:varadhi/core/state/locale_cubit.dart';
 import 'package:varadhi/core/localization/app_localizations.dart';
 
-import 'package:varadhi/core/state/auth_cubit.dart';
+import 'package:varadhi/features/auth/auth_controller.dart';
+import 'package:varadhi/providers/profile_providers.dart';
+import 'package:varadhi/core/utils/error_message_ext.dart';
 
-class LanguageSelectionScreen extends StatefulWidget {
+class LanguageSelectionScreen extends ConsumerStatefulWidget {
   const LanguageSelectionScreen({super.key});
 
   @override
-  State<LanguageSelectionScreen> createState() => _LanguageSelectionScreenState();
+  ConsumerState<LanguageSelectionScreen> createState() => _LanguageSelectionScreenState();
 }
 
-class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
+class _LanguageSelectionScreenState extends ConsumerState<LanguageSelectionScreen> {
   String? _updatingLanguage;
 
   @override
@@ -72,31 +75,32 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
 
     return InkWell(
       onTap: _updatingLanguage != null || isSelected ? null : () async {
-        final authCubit = context.read<AuthCubit>();
-        final user = authCubit.state.user;
+        final authState = ref.read(authNotifierProvider);
+        final user = authState.user;
 
         // Sync with backend if logged in
-        if (user != null && !authCubit.state.isGuest) {
+        if (user != null && authState.status == AuthStatus.authenticated) {
           setState(() {
             _updatingLanguage = languageCode;
           });
 
           final Map<String, dynamic> data = {
-            'full_name': user.fullName,
+            'full_name': user.name,
             'preferred_language': languageCode,
-            'theme': user.theme ?? 'light',
-            'font_size': user.fontSize ?? 15,
+            'theme': 'light',
+            'font_size': 15,
           };
 
           try {
-            await authCubit.updateProfile(data);
+            await ref.read(profileRepositoryProvider).updateProfile(data);
+            await ref.read(authNotifierProvider.notifier).restoreSession();
           } catch (e) {
             if (!context.mounted) return;
             setState(() {
               _updatingLanguage = null;
             });
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(authCubit.state.error ?? 'Failed to update language')),
+              SnackBar(content: Text(e.errorMessage)),
             );
             return;
           }

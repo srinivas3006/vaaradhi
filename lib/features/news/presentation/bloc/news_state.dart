@@ -1,5 +1,5 @@
 import 'package:equatable/equatable.dart';
-import 'package:varadhi/core/models/article.dart';
+import 'package:varadhi/features/home/data/models.dart';
 
 abstract class NewsState extends Equatable {
   const NewsState();

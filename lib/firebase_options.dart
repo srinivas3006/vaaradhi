@@ -7,6 +7,11 @@ import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 
 class DefaultFirebaseOptions {
+  /// False in source-control builds until `flutterfire configure` replaces the
+  /// placeholder options below. This keeps a missing Firebase project from
+  /// preventing the news app from starting.
+  static bool get isConfigured => android.apiKey != 'dummy-api-key';
+
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
       return web;

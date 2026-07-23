@@ -22,6 +22,7 @@ class AppLocalizations {
       'navEpaper': 'ఈ-పేపర్',
       'navSaved': 'సేవ్డ్',
       'navLocation': 'స్థానిక వార్తలు', // Local News
+      'navPostNews': 'వార్తను పంపండి',
       'changeLocation': 'స్థలం మార్చండి',
       'selectLocation': 'స్థలాన్ని ఎంచుకోండి',
       'pleaseSelectLocation': 'స్థానిక వార్తలు చూడటానికి మీ ప్రాంతాన్ని ఎంచుకోండి',
@@ -80,6 +81,19 @@ class AppLocalizations {
       'topNews': 'ప్రధాన వార్తలు',
       'liveUpdate': 'లైవ్ అప్‌డేట్',
       'twoHoursAgo': '2 గంటల క్రితం',
+      // Exit App
+      'exitAppTitle': 'యాప్ నుండి నిష్క్రమించండి',
+      'exitAppMessage': 'మీరు నిజంగా వారధి యాప్ నుండి నిష్క్రమించాలనుకుంటున్నారా?',
+      'yes': 'అవును',
+      'no': 'కాదు',
+      // Profile extras
+      'explore': 'అన్వేషించండి',
+      'settings': 'సెట్టింగులు',
+      'advertiseWithUs': 'మాతో ప్రకటన ఇవ్వండి',
+      'newsPreferences': 'వార్తల అభిరుచులు',
+      'privacyPolicy': 'గోప్యతా విధానం',
+      'changePassword': 'పాస్‌వర్డ్ మార్చండి',
+      'logout': 'లాగౌట్',
     },
     'en': {
       'profileTitle': 'Profile',
@@ -93,6 +107,7 @@ class AppLocalizations {
       'navEpaper': 'E-paper',
       'navSaved': 'Saved',
       'navLocation': 'Local News',
+      'navPostNews': 'Post News',
       'changeLocation': 'Change Location',
       'selectLocation': 'Select Location',
       'pleaseSelectLocation': 'Please select your area to see local news',
@@ -151,6 +166,19 @@ class AppLocalizations {
       'topNews': 'Top News',
       'liveUpdate': 'LIVE UPDATE',
       'twoHoursAgo': '2 hours ago',
+      // Exit App
+      'exitAppTitle': 'Exit Vaaradhi?',
+      'exitAppMessage': 'Are you sure you want to exit the app?',
+      'yes': 'Yes',
+      'no': 'No',
+      // Profile extras
+      'explore': 'Explore',
+      'settings': 'Settings',
+      'advertiseWithUs': 'Advertise with Us',
+      'newsPreferences': 'News Preferences',
+      'privacyPolicy': 'Privacy Policy',
+      'changePassword': 'Change Password',
+      'logout': 'Logout',
     },
     'hi': {
       'profileTitle': 'प्रोफ़ाइल',
@@ -164,6 +192,7 @@ class AppLocalizations {
       'navEpaper': 'ई-पेपर',
       'navSaved': 'सेव्ड',
       'navLocation': 'स्थानीय समाचार',
+      'navPostNews': 'न्यूज़ पोस्ट करें',
       'changeLocation': 'स्थान बदलें',
       'selectLocation': 'स्थान चुनें',
       'pleaseSelectLocation': 'स्थानीय समाचार देखने के लिए अपना क्षेत्र चुनें',
@@ -222,6 +251,19 @@ class AppLocalizations {
       'topNews': 'प्रमुख खबरें',
       'liveUpdate': 'लाइव अपडेट',
       'twoHoursAgo': '2 घंटे पहले',
+      // Exit App
+      'exitAppTitle': 'ऐप से बाहर निकलें',
+      'exitAppMessage': 'क्या आप वाकई वारधी ऐप से बाहर निकलना चाहते हैं?',
+      'yes': 'हाँ',
+      'no': 'नहीं',
+      // Profile extras
+      'explore': 'अन्वेषण करें',
+      'settings': 'सेटिंग्स',
+      'advertiseWithUs': 'हमारे साथ विज्ञापन दें',
+      'newsPreferences': 'समाचार प्राथमिकताएं',
+      'privacyPolicy': 'गोपनीयता नीति',
+      'changePassword': 'पासवर्ड बदलें',
+      'logout': 'लॉग आउट',
     },
   };
 
@@ -242,6 +284,7 @@ class AppLocalizations {
   String get navEpaper => _getValue('navEpaper');
   String get navSaved => _getValue('navSaved');
   String get navLocation => _getValue('navLocation');
+  String get navPostNews => _getValue('navPostNews');
 
   // Profile & Settings Getters
   String get guestUser => _getValue('guestUser');
@@ -288,6 +331,21 @@ class AppLocalizations {
   String get topNews => _getValue('topNews');
   String get liveUpdate => _getValue('liveUpdate');
   String get twoHoursAgo => _getValue('twoHoursAgo');
+  
+  // Exit App
+  String get exitAppTitle => _getValue('exitAppTitle');
+  String get exitAppMessage => _getValue('exitAppMessage');
+  String get yes => _getValue('yes');
+  String get no => _getValue('no');
+  
+  // Profile extras
+  String get explore => _getValue('explore');
+  String get settings => _getValue('settings');
+  String get advertiseWithUs => _getValue('advertiseWithUs');
+  String get newsPreferences => _getValue('newsPreferences');
+  String get privacyPolicy => _getValue('privacyPolicy');
+  String get changePassword => _getValue('changePassword');
+  String get logout => _getValue('logout');
 
   // Category Getters mapped out to list structure arrays
   List<String> get newsCategories => [

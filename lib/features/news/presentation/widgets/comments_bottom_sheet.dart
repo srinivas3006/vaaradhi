@@ -1,71 +1,74 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:varadhi/core/utils/auth_guard.dart';
+import 'package:varadhi/providers/home_providers.dart';
+import 'package:varadhi/core/utils/error_message_ext.dart';
 
-class CommentsBottomSheet extends StatefulWidget {
-  const CommentsBottomSheet({super.key});
+class CommentsBottomSheet extends ConsumerStatefulWidget {
+  final String articleSlug;
+  final int commentsCount;
+  
+  const CommentsBottomSheet({super.key, required this.articleSlug, this.commentsCount = 0});
 
-  static void show(BuildContext context) {
+  static void show(BuildContext context, {required String articleSlug, int commentsCount = 0}) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => const CommentsBottomSheet(),
+      builder: (context) => CommentsBottomSheet(articleSlug: articleSlug, commentsCount: commentsCount),
     );
   }
 
   @override
-  State<CommentsBottomSheet> createState() => _CommentsBottomSheetState();
+  ConsumerState<CommentsBottomSheet> createState() => _CommentsBottomSheetState();
 }
 
-class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
+class _CommentsBottomSheetState extends ConsumerState<CommentsBottomSheet> {
   bool _isPopularSelected = true;
+  List<Map<String, dynamic>> _comments = [];
+  bool _isLoading = true;
+  final TextEditingController _commentController = TextEditingController();
 
-  final List<Map<String, dynamic>> _dummyComments = [
-    {
-      "id": 69,
-      "user": "rehanamd935",
-      "location": "Mulugu (D)",
-      "text": "ట్రంప్ ఒక్కడు పోతే అంత సెట్",
-      "time": "1m ago",
-      "likes": 0,
-      "isLiked": false,
-    },
-    {
-      "id": 70,
-      "user": "gymshrab",
-      "location": "hyderabad",
-      "text": "ట్రంప్ ఒక్కడు పోతే అంత సెట్",
-      "time": "1m ago",
-      "likes": 1,
-      "isLiked": true,
-    },
-    {
-      "id": 71,
-      "user": "rehanamd935",
-      "location": "Mulugu (D)",
-      "text": "ట్రంప్ ఒక్కడు పోతే అంత సెట్",
-      "time": "1m ago",
-      "likes": 0,
-      "isLiked": false,
-    },
-    {
-      "id": 72,
-      "user": "rehanamd935",
-      "location": "Mulugu (D)",
-      "text": "ట్రంప్ ఒక్కడు పోతే అంత సెట్",
-      "time": "1m ago",
-      "likes": 0,
-      "isLiked": false,
-    },
-    {
-      "id": 73,
-      "user": "rehanamd935",
-      "location": "Mulugu (D)",
-      "text": "ట్రంప్ ఒక్కడు పోతే అంత సెట్",
-      "time": "1m ago",
-      "likes": 0,
-      "isLiked": false,
-    },
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _fetchComments();
+  }
+
+  Future<void> _fetchComments() async {
+    try {
+      final repo = ref.read(homeRepositoryProvider);
+      final comments = await repo.fetchComments(widget.articleSlug);
+      if (mounted) {
+        setState(() {
+          _comments = comments;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  Future<void> _postComment() async {
+    final text = _commentController.text.trim();
+    if (text.isEmpty) return;
+
+    AuthGuard.guardAction(context, () async {
+      try {
+        final repo = ref.read(homeRepositoryProvider);
+        await repo.postComment(widget.articleSlug, text);
+        _commentController.clear();
+        _fetchComments();
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.errorMessage)));
+        }
+      }
+    });
+  }
 
   final List<String> _emojis = ['😀', 'GIF', '😂', '❤️', '😍', '🤣', '😊', '🔥', '👍'];
 
@@ -109,7 +112,7 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                     const Icon(Icons.chat_bubble_outline, color: Color(0xFFD95A2B), size: 28),
                     const SizedBox(width: 8),
                     Text(
-                      "చర్చ (420)",
+                      "చర్చ (${widget.commentsCount > _comments.length ? widget.commentsCount : _comments.length})",
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
@@ -139,13 +142,17 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
 
               // Comments List
               Expanded(
-                child: ListView.separated(
+                child: _isLoading 
+                ? const Center(child: CircularProgressIndicator())
+                : _comments.isEmpty
+                  ? const Center(child: Text("No comments yet."))
+                  : ListView.separated(
                   controller: scrollController,
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                  itemCount: _dummyComments.length,
+                  itemCount: _comments.length,
                   separatorBuilder: (context, index) => const SizedBox(height: 12),
                   itemBuilder: (context, index) {
-                    final comment = _dummyComments[index];
+                    final comment = _comments[index];
                     return _buildCommentCard(comment, cardColor, isDark);
                   },
                 ),
@@ -184,10 +191,20 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                               ),
                             );
                           }
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 16),
-                            child: Center(
-                              child: Text(emoji, style: const TextStyle(fontSize: 24)),
+                          return GestureDetector(
+                            onTap: () {
+                              final text = _commentController.text;
+                              _commentController.text = text + emoji;
+                              // Move cursor to end
+                              _commentController.selection = TextSelection.fromPosition(
+                                TextPosition(offset: _commentController.text.length),
+                              );
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.only(right: 16),
+                              child: Center(
+                                child: Text(emoji, style: const TextStyle(fontSize: 24)),
+                              ),
                             ),
                           );
                         },
@@ -210,15 +227,16 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                               child: Row(
                                 children: [
                                   Expanded(
-                                    child: TextField(
-                                      decoration: InputDecoration(
-                                        hintText: "కామెంట్ చేయండి",
-                                        border: InputBorder.none,
-                                        hintStyle: TextStyle(
-                                          color: isDark ? Colors.grey[400] : Colors.grey[500],
+                                      child: TextField(
+                                        controller: _commentController,
+                                        decoration: InputDecoration(
+                                          hintText: "కామెంట్ చేయండి",
+                                          border: InputBorder.none,
+                                          hintStyle: TextStyle(
+                                            color: isDark ? Colors.grey[400] : Colors.grey[500],
+                                          ),
                                         ),
                                       ),
-                                    ),
                                   ),
                                   Text(
                                     "Aa",
@@ -233,14 +251,17 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          Container(
-                            height: 48,
-                            width: 48,
-                            decoration: const BoxDecoration(
-                              color: Color(0xFFD95A2B), // Orange
-                              shape: BoxShape.circle,
+                          InkWell(
+                            onTap: _postComment,
+                            child: Container(
+                              height: 48,
+                              width: 48,
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFD95A2B), // Orange
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.send, color: Colors.white),
                             ),
-                            child: const Icon(Icons.send, color: Colors.white),
                           ),
                         ],
                       ),

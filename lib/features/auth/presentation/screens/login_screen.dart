@@ -1,24 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/utils/device_info_util.dart';
-import '../../../../core/state/auth_cubit.dart';
 import '../../../../core/state/location_cubit.dart';
 import '../../../../core/widgets/location_selection_sheet.dart';
-import '../../data/models/token_request_model.dart';
+import '../../auth_controller.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 
-class LoginScreen extends StatefulWidget {
+class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  bool _isLoading = false;
+  bool _obscurePassword = true;
 
   @override
   void dispose() {
@@ -29,9 +31,13 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _submit() async {
     if (_formKey.currentState!.validate()) {
-      final authCubit = context.read<AuthCubit>();
+      setState(() {
+        _isLoading = true;
+      });
+
+      final authNotifier = ref.read(authNotifierProvider.notifier);
       final deviceInfo = await DeviceInfoUtil.getDeviceInfo();
-      
+
       String? fcm = 'unknown';
       try {
         if (!kIsWeb) {
@@ -39,29 +45,33 @@ class _LoginScreenState extends State<LoginScreen> {
         }
       } catch (_) {}
 
-      final payload = LoginPayload(
+      final error = await authNotifier.login(
         email: _emailController.text.trim(),
         password: _passwordController.text,
         deviceId: deviceInfo.deviceId,
-        deviceName: deviceInfo.deviceName,
-        deviceType: deviceInfo.deviceType,
         fcmToken: fcm,
       );
-      
-      await authCubit.login(payload);
-      
+
       if (mounted) {
-        if (authCubit.state.error != null) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(authCubit.state.error!)));
-        } else if (authCubit.state.isLoggedIn) {
+        setState(() {
+          _isLoading = false;
+        });
+
+        if (error != null) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(error)));
+        } else {
           final locationCubit = context.read<LocationCubit>();
-          final hasLocation = locationCubit.state.selectedLocation != null &&
+          final hasLocation =
+              locationCubit.state.selectedLocation != null &&
               locationCubit.state.selectedLocation!.isNotEmpty;
 
           if (!hasLocation) {
             LocationSelectionSheet.show(
               context,
-              isDismissible: false, // Force location selection on login if not set
+              isDismissible:
+                  false, // Force location selection on login if not set
               onLocationSelected: () {
                 if (Navigator.of(context).canPop()) {
                   Navigator.of(context).pop(); // Pop LoginScreen
@@ -84,9 +94,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final authState = context.watch<AuthCubit>().state;
     final orangeThemeColor = const Color(0xFFFF5A00);
-    
+
     return Scaffold(
       appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0),
       body: SafeArea(
@@ -103,19 +112,32 @@ class _LoginScreenState extends State<LoginScreen> {
                     color: orangeThemeColor,
                     borderRadius: BorderRadius.circular(16),
                   ),
-                  child: const Icon(Icons.campaign, color: Colors.white, size: 36),
+                  child: const Icon(
+                    Icons.campaign,
+                    color: Colors.white,
+                    size: 36,
+                  ),
                 ),
                 const SizedBox(height: 24),
-                
+
                 const Text(
                   "తిరిగి స్వాగతం",
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.black),
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   "మీ ప్రాంతీయ వార్తల కోసం లాగిన్ అవ్వండి",
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 14, height: 1.4, color: Colors.grey[600], fontWeight: FontWeight.w500),
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.4,
+                    color: Colors.grey[600],
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
                 const SizedBox(height: 32),
 
@@ -143,7 +165,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         keyboardType: TextInputType.emailAddress,
                         validator: (value) {
-                          if (value == null || value.isEmpty || !value.contains('@')) {
+                          if (value == null ||
+                              value.isEmpty ||
+                              !value.contains('@')) {
                             return 'Please enter a valid email';
                           }
                           return null;
@@ -167,8 +191,21 @@ class _LoginScreenState extends State<LoginScreen> {
                             borderSide: BorderSide(color: orangeThemeColor),
                           ),
                           prefixIcon: const Icon(Icons.lock_outline),
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              _obscurePassword
+                                  ? Icons.visibility_off
+                                  : Icons.visibility,
+                              color: Colors.grey,
+                            ),
+                            onPressed: () {
+                              setState(() {
+                                _obscurePassword = !_obscurePassword;
+                              });
+                            },
+                          ),
                         ),
-                        obscureText: true,
+                        obscureText: _obscurePassword,
                         validator: (value) {
                           if (value == null || value.isEmpty) {
                             return 'Please enter your password';
@@ -177,32 +214,37 @@ class _LoginScreenState extends State<LoginScreen> {
                         },
                       ),
                       const SizedBox(height: 24),
-                      
+
                       SizedBox(
                         width: double.infinity,
                         height: 52,
                         child: ElevatedButton(
-                          onPressed: authState.isLoading ? null : _submit,
+                          onPressed: _isLoading ? null : _submit,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: orangeThemeColor,
+                            disabledBackgroundColor: orangeThemeColor
+                                .withValues(alpha: 0.7),
                             foregroundColor: Colors.white,
                             elevation: 0,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          child: authState.isLoading
+                          child: _isLoading
                               ? const SizedBox(
-                                  width: 24,
                                   height: 24,
+                                  width: 24,
                                   child: CircularProgressIndicator(
                                     color: Colors.white,
-                                    strokeWidth: 2,
+                                    strokeWidth: 2.5,
                                   ),
                                 )
                               : const Text(
                                   "Login",
-                                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                         ),
                       ),
@@ -227,6 +269,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                       ),
+                      const SizedBox(height: 16),
+                      // Admin UGC link removed from here.
+                      // It will be shown inside the app for authenticated admins/contributors.
                     ],
                   ),
                 ),

@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:varadhi/core/utils/error_message_ext.dart';
-import 'package:get_it/get_it.dart';
-import 'package:varadhi/core/repositories/ugc_repository.dart';
 import 'package:varadhi/core/theme/app_theme.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:varadhi/providers/ugc_providers.dart';
 
-class ReporterDashboardScreen extends StatefulWidget {
+class ReporterDashboardScreen extends ConsumerStatefulWidget {
   const ReporterDashboardScreen({super.key});
 
   @override
-  State<ReporterDashboardScreen> createState() => _ReporterDashboardScreenState();
+  ConsumerState<ReporterDashboardScreen> createState() => _ReporterDashboardScreenState();
 }
 
-class _ReporterDashboardScreenState extends State<ReporterDashboardScreen> {
-  final UgcRepository _ugcRepo = GetIt.instance<UgcRepository>();
+class _ReporterDashboardScreenState extends ConsumerState<ReporterDashboardScreen> {
+
   bool _isLoading = true;
   Map<String, dynamic>? _dashboardData;
   List<dynamic> _submissions = [];
@@ -30,8 +30,11 @@ class _ReporterDashboardScreenState extends State<ReporterDashboardScreen> {
       _error = null;
     });
     try {
-      final dashData = await _ugcRepo.getDashboard();
-      final subsData = await _ugcRepo.getSubmissions();
+      final ugc = ref.read(ugcRemoteProvider);
+      final dashResp = await ugc.fetchReporterDashboard();
+      final subsResp = await ugc.fetchReporterSubmissions();
+      final dashData = dashResp.data;
+      final subsData = subsResp.data;
       if (mounted) {
         setState(() {
           _dashboardData = dashData['data'];

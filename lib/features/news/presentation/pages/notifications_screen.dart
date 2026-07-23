@@ -1,73 +1,92 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:varadhi/core/theme/app_theme.dart';
 import 'package:varadhi/core/state/notification_cubit.dart';
+import 'package:varadhi/providers/core_providers.dart';
 
-class NotificationsScreen extends StatefulWidget {
+class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
 
   @override
-  State<NotificationsScreen> createState() => _NotificationsScreenState();
+  ConsumerState<NotificationsScreen> createState() => _NotificationsScreenState();
 }
 
-class _NotificationsScreenState extends State<NotificationsScreen> {
-  // Mock notifications data
-  late List<Map<String, dynamic>> notifications;
+class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
+  List<dynamic> notifications = [];
+  bool isLoading = true;
 
   @override
   void initState() {
     super.initState();
-    notifications = [
-      {
-        'type': 'breaking',
-        'title': 'బ్రేకింగ్: భారీ వర్షాల హెచ్చరిక',
-        'message': 'రాబోయే 24 గంటల్లో నగరంలో భారీ వర్షాలు కురిసే అవకాశం ఉంది. అప్రమత్తంగా ఉండండి.',
-        'time': '5 నిమిషాల క్రితం',
-        'isRead': false,
-      },
-      {
-        'type': 'sports',
-        'title': 'క్రీడలు: ఫైనల్‌కి చేరిన మన జట్టు',
-        'message': 'ఉత్కంఠభరితమైన సెమీ ఫైనల్‌ మ్యాచ్‌లో ఘన విజయం సాధించి ఫైనల్‌కి దూసుకెళ్లిన జట్టు.',
-        'time': '2 గంటల క్రితం',
-        'isRead': false,
-      },
-      {
-        'type': 'politics',
-        'title': 'రాజకీయాలు: కొత్త పథకం ప్రారంభం',
-        'message': 'ఈ రోజు ముఖ్యమంత్రి గారు రైతుల కోసం కొత్త సంక్షేమ పథకాన్ని ప్రారంభించారు.',
-        'time': '5 గంటల క్రితం',
-        'isRead': true,
-      },
-      {
-        'type': 'system',
-        'title': 'Varadhi: కొత్త ఫీచర్లు వచ్చాయి!',
-        'message': 'మీ కోసం మరింత మెరుగైన డిజైన్ మరియు కొత్త ఈ-పేపర్ ఫీచర్ అందుబాటులోకి వచ్చాయి.',
-        'time': '1 రోజు క్రితం',
-        'isRead': true,
-      },
-    ];
+    Future.microtask(() => _fetchNotifications());
   }
 
-  void _markAllRead() {
+  Future<void> _fetchNotifications() async {
+    try {
+      final client = ref.read(apiClientProvider);
+      final res = await client.dio.get('/notifications/inbox/');
+      
+      dynamic data = res.data;
+      List<dynamic> newItems = [];
+      if (data is Map<String, dynamic>) {
+        if (data['data'] is Map<String, dynamic> && data['data']['results'] is List) {
+          newItems = data['data']['results'];
+        } else if (data['data'] is List) {
+          newItems = data['data'];
+        } else if (data['results'] is List) {
+          newItems = data['results'];
+        }
+      }
+      
+      setState(() {
+        notifications = newItems;
+        isLoading = false;
+      });
+    } catch (e) {
+      setState(() => isLoading = false);
+    }
+  }
+
+  Future<void> _markAllRead() async {
+    final unreadIds = notifications
+        .where((notification) => notification['is_read'] != true)
+        .map((notification) => notification['id']?.toString())
+        .whereType<String>()
+        .where((id) => id.isNotEmpty)
+        .toList();
+    if (unreadIds.isEmpty) return;
+
     setState(() {
       for (var notif in notifications) {
-        notif['isRead'] = true;
+        notif['is_read'] = true;
       }
     });
-    // Update global state to clear the red dot on HomeScreen
-    context.read<NotificationCubit>().markAllRead();
+    try {
+      final client = ref.read(apiClientProvider);
+      await Future.wait(
+        unreadIds.map((id) => client.dio.post('/notifications/inbox/$id/read/')),
+      );
+      if (mounted) context.read<NotificationCubit>().fetchUnreadCount();
+    } catch (_) {
+      // Reload server truth if one or more individual updates failed.
+      if (mounted) await _fetchNotifications();
+    }
   }
 
-  void _markAsRead(int index) {
-    setState(() {
-      notifications[index]['isRead'] = true;
-    });
+  Future<void> _markAsRead(int index) async {
+    if (notifications[index]['is_read'] == true) return;
     
-    // If all are read, clear the red dot
-    if (notifications.every((n) => n['isRead'] == true)) {
-      context.read<NotificationCubit>().markAllRead();
-    }
+    setState(() {
+      notifications[index]['is_read'] = true;
+    });
+
+    final id = notifications[index]['id'];
+    try {
+      final client = ref.read(apiClientProvider);
+      await client.dio.post('/notifications/inbox/$id/read/');
+      if (mounted) context.read<NotificationCubit>().fetchUnreadCount();
+    } catch (_) {}
   }
 
   @override
@@ -88,11 +107,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           ),
         ],
       ),
-      body: notifications.isEmpty
-          ? _buildEmptyState(context, isDark)
-          : ListView.separated(
-              itemCount: notifications.length,
-              separatorBuilder: (context, index) => Divider(
+      body: isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : notifications.isEmpty
+              ? _buildEmptyState(context, isDark)
+              : ListView.separated(
+                  itemCount: notifications.length,
+                  separatorBuilder: (context, index) => Divider(
                 height: 1, 
                 color: isDark ? Colors.white10 : Colors.black12,
               ),
@@ -131,9 +152,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 
-  Widget _buildNotificationItem(BuildContext context, Map<String, dynamic> notif, bool isDark) {
-    final bool isRead = notif['isRead'];
-    final String type = notif['type'];
+  Widget _buildNotificationItem(BuildContext context, dynamic notif, bool isDark) {
+    final bool isRead = notif['is_read'] == true;
+    final String type = (notif['notification_type'] ?? notif['type'] ?? '').toString().toLowerCase();
     
     IconData icon;
     Color iconColor;
@@ -188,7 +209,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        notif['title'],
+                        notif['title']?.toString() ?? 'No Title',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: isRead ? FontWeight.w600 : FontWeight.bold,
@@ -212,7 +233,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  notif['message'],
+                  notif['body']?.toString() ?? notif['message']?.toString() ?? '',
                   style: TextStyle(
                     fontSize: 14,
                     color: isDark ? AppColors.textSecondary : Colors.black87,
@@ -221,7 +242,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  notif['time'],
+                  notif['created_at']?.toString() ?? notif['time']?.toString() ?? '',
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppColors.textSecondary,
